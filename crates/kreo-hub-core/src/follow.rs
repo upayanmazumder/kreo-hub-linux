@@ -6,7 +6,10 @@ use crate::hub::HubRead;
 use crate::preset::{LightingPreset, MusicPreset};
 use crate::settings::{Mode, Settings};
 
-/// How long capture must stay off after a sink change before music mode follows to Hub mode.
+/// How long a sink change keeps music mode when capture stops.
+///
+/// Capture that stops within this time after the last sink change does not make music mode
+/// follow to Hub mode. The time counts from the sink change, not from when capture stopped.
 pub const SINK_SETTLE: Duration = Duration::from_secs(15);
 
 /// One look at the Hub and the playback output.
@@ -18,6 +21,8 @@ pub struct Observation {
     pub lighting: i8,
     /// The value of `Capture::present`.
     pub capture: bool,
+    /// The value of `Capture::client`.
+    pub client: bool,
     /// The last non-empty default sink.
     pub sink: Option<String>,
     /// When the default sink last differed from the previous non-empty sink.
@@ -34,6 +39,7 @@ impl Observation {
         prev: Option<&Self>,
         read: HubRead,
         capture: bool,
+        client: bool,
         sink: Option<String>,
         now: Instant,
     ) -> Self {
@@ -49,6 +55,7 @@ impl Observation {
             music: read.music,
             lighting: read.lighting,
             capture,
+            client,
             sink,
             sink_changed_at,
         }
@@ -71,10 +78,12 @@ pub fn follow(
         next.mode = Mode::Music;
     } else if !cur.capture
         && prev.capture
+        && cur.client
         && s.mode == Mode::Music
         && now.saturating_duration_since(cur.sink_changed_at) > SINK_SETTLE
     {
-        // The sink did not change, so the user turned off music lighting in the Hub.
+        // The sink did not change and the Hub client stays, so the user turned off music
+        // lighting in the Hub. A PipeWire restart removes the client too.
         next.mode = Mode::Hub;
     }
 
@@ -127,6 +136,7 @@ mod tests {
             music,
             lighting,
             capture,
+            client: true,
             sink: Some("speakers".to_owned()),
             sink_changed_at: changed_at,
         }
@@ -194,6 +204,31 @@ mod tests {
         assert_eq!(follow(Some(&prev), &cur, &saved, now), expected);
     }
 
+    /// Capture stops in music mode with a settled sink. Each row: whether the Hub client stays,
+    /// and the expected mode.
+    #[rstest]
+    #[case::rule2_client_present_follows_to_hub(true, Some(Mode::Hub))]
+    #[case::rule2_no_match_client_gone_after_pipewire_restart(false, None)]
+    fn rule2_needs_the_client(#[case] client: bool, #[case] expected: Option<Mode>) {
+        let now = base() + Duration::from_secs(100);
+        let changed_at = now - Duration::from_secs(60);
+        let prev = observation(0, 1, true, changed_at);
+        let cur = Observation {
+            client,
+            ..observation(0, 1, false, changed_at)
+        };
+        let saved = settings(Mode::Music, 0, 1);
+        let expected = expected.map(|mode| settings(mode, 0, 1));
+        assert_eq!(follow(Some(&prev), &cur, &saved, now), expected);
+    }
+
+    #[test]
+    fn first_observation_keeps_the_client() {
+        let now = base();
+        let first = Observation::new(None, read(0, 1), false, false, None, now);
+        assert!(!first.client);
+    }
+
     #[test]
     fn no_prev_gives_none() {
         let now = base();
@@ -223,7 +258,14 @@ mod tests {
     #[test]
     fn first_observation_marks_the_sink_change() {
         let now = base();
-        let first = Observation::new(None, read(0, 1), true, Some("speakers".to_owned()), now);
+        let first = Observation::new(
+            None,
+            read(0, 1),
+            true,
+            true,
+            Some("speakers".to_owned()),
+            now,
+        );
         assert_eq!(first.sink.as_deref(), Some("speakers"));
         assert_eq!(first.sink_changed_at, now);
         assert_eq!((first.music, first.lighting, first.capture), (0, 1, true));
@@ -232,11 +274,19 @@ mod tests {
     #[test]
     fn same_sink_keeps_the_change_time() {
         let start = base();
-        let first = Observation::new(None, read(0, 1), true, Some("speakers".to_owned()), start);
+        let first = Observation::new(
+            None,
+            read(0, 1),
+            true,
+            true,
+            Some("speakers".to_owned()),
+            start,
+        );
         let later = start + Duration::from_secs(3);
         let next = Observation::new(
             Some(&first),
             read(0, 1),
+            true,
             true,
             Some("speakers".to_owned()),
             later,
@@ -247,12 +297,20 @@ mod tests {
     #[test]
     fn new_sink_updates_the_change_time() {
         let start = base();
-        let first = Observation::new(None, read(0, 1), true, Some("speakers".to_owned()), start);
+        let first = Observation::new(
+            None,
+            read(0, 1),
+            true,
+            true,
+            Some("speakers".to_owned()),
+            start,
+        );
         let later = start + Duration::from_secs(3);
         let next = Observation::new(
             Some(&first),
             read(0, 1),
             false,
+            true,
             Some("headphones".to_owned()),
             later,
         );
@@ -265,14 +323,22 @@ mod tests {
     #[case(Some(String::new()))]
     fn missing_sink_keeps_the_previous_sink(#[case] sink: Option<String>) {
         let start = base();
-        let first = Observation::new(None, read(0, 1), true, Some("speakers".to_owned()), start);
+        let first = Observation::new(
+            None,
+            read(0, 1),
+            true,
+            true,
+            Some("speakers".to_owned()),
+            start,
+        );
         let later = start + Duration::from_secs(3);
-        let gap = Observation::new(Some(&first), read(0, 1), true, sink, later);
+        let gap = Observation::new(Some(&first), read(0, 1), true, true, sink, later);
         assert_eq!(gap.sink.as_deref(), Some("speakers"));
         assert_eq!(gap.sink_changed_at, start);
         let back = Observation::new(
             Some(&gap),
             read(0, 1),
+            true,
             true,
             Some("speakers".to_owned()),
             later,
@@ -283,7 +349,7 @@ mod tests {
     #[test]
     fn first_observation_without_a_sink() {
         let now = base();
-        let first = Observation::new(None, read(-1, -1), false, None, now);
+        let first = Observation::new(None, read(-1, -1), false, true, None, now);
         assert_eq!(first.sink, None);
         assert_eq!(first.sink_changed_at, now);
     }

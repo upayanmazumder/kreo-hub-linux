@@ -11,7 +11,7 @@ mod process;
 mod setup;
 mod wine;
 
-pub use capture::{PactlCapture, PactlError, capture_present};
+pub use capture::{PactlCapture, PactlError, capture_present, client_present};
 pub use helper::{HELPER_ENV, HelperHub, LocateError, Timeouts, default_helper_path, helper_path};
 pub use launch::{LaunchError, launch_hub};
 pub use paths::{Paths, TESTED_HUB_VERSION, hub_version, parse_hub_version};

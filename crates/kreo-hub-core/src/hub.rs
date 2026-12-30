@@ -114,6 +114,9 @@ pub trait Hub {
 pub trait Capture {
     /// Reports whether `OemDrv.exe` captures the playback output.
     fn present(&mut self) -> bool;
+    /// Reports whether the Hub has a PulseAudio client. The client stays when the user turns
+    /// music off in the Hub. It goes when PipeWire restarts.
+    fn client(&mut self) -> bool;
     /// The name of the default sink, or None when `pactl` fails.
     fn default_sink(&mut self) -> Option<String>;
 }

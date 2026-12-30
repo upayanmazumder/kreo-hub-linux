@@ -15,12 +15,14 @@ const WAIT_TRIES: u32 = 10;
 const WAIT_STEP: Duration = Duration::from_millis(200);
 /// The number of `toggle-audio` tries in the Music apply.
 const MUSIC_TOGGLES: u32 = 2;
-/// The number of ticks without capture in music mode that make the Hub restart.
+/// The number of ticks without capture in music mode that start the capture recovery.
 const MAX_MISSES: u8 = 3;
 /// The wait before the Hub starts again after it closed.
 const RESPAWN_WAIT: Duration = Duration::from_secs(1);
 
-/// The log line when the Hub loses playback capture.
+/// The log line when the Hub loses playback capture and the Music apply starts it again.
+const RECOVER_CAPTURE: &str = "Kreo KB Hub lost playback capture. Starting it again.";
+/// The log line when the Hub loses playback capture and the Music apply fails.
 const LOST_CAPTURE: &str = "Kreo KB Hub lost playback capture. Restarting the Hub.";
 /// The log line when the Hub exits and the daemon did not ask for it.
 const HUB_CLOSED: &str = "Kreo KB Hub closed. Restarting it.";
@@ -173,6 +175,8 @@ impl<H: Hub, C: Capture, K: Clock> Controller<H, C, K> {
     }
 
     /// Runs one supervisor tick: observe, follow, then count capture misses in music mode.
+    ///
+    /// At 3 misses it runs the Music apply once. Only a failed apply asks for a restart.
     pub fn tick(&mut self) -> Vec<Event> {
         if !self.connected {
             return Vec::new();
@@ -194,14 +198,28 @@ impl<H: Hub, C: Capture, K: Clock> Controller<H, C, K> {
             } else {
                 self.misses += 1;
                 if self.misses >= MAX_MISSES {
-                    tracing::error!("{LOST_CAPTURE}");
-                    events.push(Event::RestartNeeded);
+                    self.misses = 0;
+                    if self.recover_capture().is_err() {
+                        events.push(Event::RestartNeeded);
+                    }
                 }
             }
         } else {
             self.misses = 0;
         }
         events
+    }
+
+    /// Runs the Music apply after capture stopped in music mode, for example after a PipeWire
+    /// restart. The toggle steps start capture again.
+    fn recover_capture(&mut self) -> Result<(), ControllerError> {
+        tracing::warn!("{RECOVER_CAPTURE}");
+        let result = self.apply(Mode::Music);
+        if let Err(error) = &result {
+            tracing::warn!("{error}");
+            tracing::error!("{LOST_CAPTURE}");
+        }
+        result
     }
 
     /// Runs a command. A failed apply saves nothing and returns the error.
@@ -317,11 +335,13 @@ impl<H: Hub, C: Capture, K: Clock> Controller<H, C, K> {
     /// Reads the Hub and the default sink. A failed `read` gives None.
     fn observe(&mut self, capture: bool) -> Option<Observation> {
         let read = self.hub.read().ok()?;
+        let client = self.capture.client();
         let sink = self.capture.default_sink();
         Some(Observation::new(
             self.prev.as_ref(),
             read,
             capture,
+            client,
             sink,
             self.clock.now(),
         ))

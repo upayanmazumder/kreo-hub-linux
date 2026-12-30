@@ -115,6 +115,10 @@ mod tests {
             false
         }
 
+        fn client(&mut self) -> bool {
+            false
+        }
+
         fn default_sink(&mut self) -> Option<String> {
             self.0.clone()
         }
