@@ -1,0 +1,45 @@
+# Maintainer: Upayan Mazumder
+pkgname=kreo-hub-linux-git
+_pkgname=kreo-hub-linux
+pkgver=0.0.0.r15.g73431ad
+pkgrel=1
+pkgdesc='Run Kreo KB Hub under Wine with a tray, a CLI and a settings app (git version)'
+arch=(x86_64)
+url='https://github.com/upayanmazumder/kreo-hub-linux'
+license=(MIT)
+depends=(wine libpulse gtk4 libadwaita curl)
+makedepends=(cargo git mingw-w64-gcc)
+options=(!lto)
+provides=("$_pkgname")
+conflicts=("$_pkgname")
+install=kreo-hub-linux-git.install
+source=("$pkgname::git+$url.git")
+sha256sums=('SKIP')
+
+pkgver() {
+  cd "$pkgname"
+  local described
+  if described=$(git describe --long --tags --match 'v*' 2>/dev/null); then
+    printf '%s' "$described" | sed -E 's/^v//; s/-([0-9]+)-g/.r\1.g/'
+  else
+    printf '0.0.0.r%s.g%s' "$(git rev-list --count HEAD)" "$(git rev-parse --short HEAD)"
+  fi
+}
+
+prepare() {
+  cd "$pkgname"
+  export RUSTUP_TOOLCHAIN=stable
+  cargo fetch --locked --target "$(rustc --print host-tuple)"
+}
+
+build() {
+  cd "$pkgname"
+  export RUSTUP_TOOLCHAIN=stable CARGO_TARGET_DIR=target CARGO_NET_OFFLINE=true
+  make build-release dist-assets helper
+}
+
+package() {
+  cd "$pkgname"
+  make install-files DESTDIR="$pkgdir" PREFIX=/usr
+  ln -s "$_pkgname" "$pkgdir/usr/share/licenses/$pkgname"
+}

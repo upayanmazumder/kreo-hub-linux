@@ -128,3 +128,23 @@ jobs:
         run: desktop-file-validate "$STAGE/usr/share/applications/dev.upayan.KreoHub.desktop"
       - name: Validate the AppStream metadata
         run: appstreamcli validate --no-net "$STAGE/usr/share/metainfo/dev.upayan.KreoHub.metainfo.xml"
+
+  aur-srcinfo:
+    name: aur-srcinfo
+    runs-on: ubuntu-24.04
+    container: archlinux:base-devel
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install namcap
+        run: pacman -Syu --noconfirm namcap
+      - name: Check the package files
+        run: |
+          useradd --create-home builder
+          chown -R builder .
+          for pkg in kreo-hub-linux kreo-hub-linux-git; do
+            su builder -c "cd packaging/aur/$pkg && makepkg --printsrcinfo"
+            namcap "packaging/aur/$pkg/PKGBUILD" | tee namcap.txt
+            if grep -q ' E: ' namcap.txt; then exit 1; fi
+          done
