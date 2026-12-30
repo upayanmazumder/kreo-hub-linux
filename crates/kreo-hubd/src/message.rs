@@ -15,10 +15,10 @@ pub(crate) type Reply = oneshot::Sender<Result<(), KreoHubError>>;
 pub(crate) enum Message {
     /// A D-Bus or tray request and the place for its result.
     Command(Command, Reply),
-    /// Helper `wait-device` saw a connected keyboard.
-    DeviceConnected,
-    /// Helper `wait-device` failed, so the Hub closed.
-    DeviceWaitFailed(HubError),
+    /// Helper `wait-device` saw a connected keyboard. The value is the Hub generation.
+    DeviceConnected(u64),
+    /// Helper `wait-device` failed, so the Hub closed. The value is the Hub generation.
+    DeviceWaitFailed(u64, HubError),
 }
 
 /// A controller error on the wire.

@@ -10,7 +10,7 @@ The binary is `kreo-hub`. It uses clap 4.6 and clap_complete.
 | `doctor` | Prints one check per line. Exits 1 if any check fails. |
 | `get [--json]` | Reads the state file directly. Works without the daemon. |
 | `lighting <SLUG\|INDEX>` | Calls `SetLighting`. |
-| `music [--effect <SLUG\|INDEX\|current>] [--gain 0.5-2.0] [--smoothness 1-12]` | Calls `SetMusic`. Omitted values keep the saved values. `current` sends -1. |
+| `music [--gain 0.5-2.0] [--smoothness 1-12]` | Calls `SetMusic`. Omitted values keep the saved values. The keyboard plays its stored music effect. Run `open audio` to change it in the Hub. |
 | `open <device\|keys\|lighting\|audio\|macros>` | Calls `OpenEditor`. |
 | `show` | Calls `ShowHub`. |
 | `status` | Prints the `State` property. |
@@ -18,7 +18,7 @@ The binary is `kreo-hub`. It uses clap 4.6 and clap_complete.
 | `completions <bash\|zsh\|fish>` | Prints a completion script. |
 
 - `get` without `--json` prints one `key: value` line per field, with preset names and gain as a decimal.
-- `get --json` prints the JSON form in [settings.md](settings.md).
+- `get --json` prints the JSON form in [settings.md](settings.md). `audio` is the stored music effect, or -1.
 - `--gain` takes a decimal with one digit. The CLI sends it as tenths.
 
 ## doctor

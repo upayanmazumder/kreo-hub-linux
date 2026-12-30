@@ -8,6 +8,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use kreo_hub_core::{Capture, Clock, Controller, Event, Hub, Settings, State};
+use kreo_hub_wine::LaunchError;
 
 use crate::bus::Bus;
 use crate::message::{Message, wire_error};
@@ -32,22 +33,45 @@ impl Clock for SystemClock {
     }
 }
 
+/// The Hub process and whether the daemon stops it.
+#[derive(Debug)]
+struct Process {
+    child: Child,
+    /// A stop signal arrived. The daemon starts no new Hub.
+    stopping: bool,
+}
+
+/// Why the Hub did not start again.
+#[derive(Debug)]
+pub(crate) enum RespawnError {
+    /// A stop signal arrived first.
+    Stopping,
+    /// Wine did not start the Hub.
+    Launch(LaunchError),
+}
+
+/// Starts `wine OemDrv.exe`.
+pub(crate) type Launch = Box<dyn FnMut() -> Result<Child, LaunchError> + Send>;
+
 /// The Hub process. The signal handler and the controller thread share it.
 #[derive(Debug, Clone)]
-pub(crate) struct HubChild(Arc<Mutex<Child>>);
+pub(crate) struct HubChild(Arc<Mutex<Process>>);
 
 impl HubChild {
     pub(crate) fn new(child: Child) -> Self {
-        Self(Arc::new(Mutex::new(child)))
+        Self(Arc::new(Mutex::new(Process {
+            child,
+            stopping: false,
+        })))
     }
 
-    fn lock(&self) -> MutexGuard<'_, Child> {
+    fn lock(&self) -> MutexGuard<'_, Process> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// The exit status once the Hub has exited.
     pub(crate) fn exited(&self) -> Option<ExitStatus> {
-        match self.lock().try_wait() {
+        match self.lock().child.try_wait() {
             Ok(status) => status,
             Err(error) => {
                 tracing::warn!("Kreo could not check the Kreo KB Hub process: {error}");
@@ -56,23 +80,39 @@ impl HubChild {
         }
     }
 
+    /// Reports whether a stop signal arrived.
+    pub(crate) fn stopping(&self) -> bool {
+        self.lock().stopping
+    }
+
     /// Kills the Hub and reaps it.
     pub(crate) fn kill(&self) {
-        let mut child = self.lock();
-        // The Hub can exit before the kill. Both errors mean that it is gone.
-        let _ = child.kill();
-        let _ = child.wait();
+        kill(&mut self.lock().child);
+    }
+
+    /// Kills the Hub for a stop signal. After this call the Hub does not start again.
+    pub(crate) fn stop(&self) {
+        let mut process = self.lock();
+        process.stopping = true;
+        kill(&mut process.child);
+    }
+
+    /// Starts a new Hub in place of the one that exited. The lock makes a stop signal either
+    /// come first, so no Hub starts, or kill the new Hub.
+    pub(crate) fn replace(&self, launch: &mut Launch) -> Result<(), RespawnError> {
+        let mut process = self.lock();
+        if process.stopping {
+            return Err(RespawnError::Stopping);
+        }
+        process.child = launch().map_err(RespawnError::Launch)?;
+        Ok(())
     }
 }
 
-fn exit_code(status: ExitStatus) -> u8 {
-    if status.success() {
-        tracing::info!("Kreo KB Hub exited.");
-        0
-    } else {
-        tracing::error!("Kreo KB Hub exited with {status}.");
-        1
-    }
+fn kill(child: &mut Child) {
+    // The Hub can exit before the kill. Both errors mean that it is gone.
+    let _ = child.kill();
+    let _ = child.wait();
 }
 
 enum Flow {
@@ -90,8 +130,13 @@ pub(crate) struct Supervisor<H, C, K> {
     bus: Bus,
     state_path: PathBuf,
     hub: HubChild,
-    /// A `wait-device` thread runs.
-    waiting: bool,
+    /// Starts the Hub again after it closed.
+    launch: Launch,
+    /// The number of Hub starts after the first. Messages from `wait-device` carry it, so a
+    /// message about an earlier Hub changes nothing.
+    generation: u64,
+    /// The generation of the running `wait-device` thread.
+    waiting: Option<u64>,
 }
 
 /// The channel ends of the controller thread.
@@ -113,6 +158,7 @@ where
         bus: Bus,
         state_path: PathBuf,
         hub: HubChild,
+        launch: Launch,
     ) -> Self {
         Self {
             controller,
@@ -122,7 +168,9 @@ where
             bus,
             state_path,
             hub,
-            waiting: false,
+            launch,
+            generation: 0,
+            waiting: None,
         }
     }
 
@@ -141,7 +189,11 @@ where
         let mut next_tick = Instant::now() + TICK;
         loop {
             if let Some(status) = self.hub.exited() {
-                return exit_code(status);
+                if let Flow::Exit(code) = self.hub_exited(status) {
+                    return code;
+                }
+                next_tick = Instant::now() + TICK;
+                continue;
             }
             let left = next_tick.saturating_duration_since(Instant::now());
             let flow = match self.receiver.recv_timeout(left) {
@@ -173,15 +225,19 @@ where
                     Flow::Continue
                 }
             },
-            Message::DeviceConnected => {
-                self.waiting = false;
+            Message::DeviceConnected(generation) => {
+                if !self.waiter_done(generation) {
+                    return Flow::Continue;
+                }
                 let events = self.controller.device_connected();
                 self.handle(events)
             }
-            Message::DeviceWaitFailed(error) => {
-                self.waiting = false;
+            Message::DeviceWaitFailed(generation, error) => {
+                if !self.waiter_done(generation) {
+                    return Flow::Continue;
+                }
                 tracing::warn!("Kreo stopped waiting for the keyboard: {error}");
-                Flow::Exit(self.close())
+                self.close()
             }
         }
     }
@@ -206,6 +262,36 @@ where
         Flow::Continue
     }
 
+    /// Marks the `wait-device` thread of `generation` as done. Returns false when the message
+    /// is about an earlier Hub.
+    fn waiter_done(&mut self, generation: u64) -> bool {
+        if generation != self.generation {
+            return false;
+        }
+        self.waiting = None;
+        true
+    }
+
+    /// Starts the Hub again when it exited and the daemon did not ask for it. A stop signal
+    /// exits 0.
+    fn hub_exited(&mut self, status: ExitStatus) -> Flow {
+        if self.hub.stopping() {
+            return Flow::Exit(0);
+        }
+        tracing::info!("Kreo KB Hub exited with {status}.");
+        self.generation += 1;
+        let hub = &self.hub;
+        let launch = &mut self.launch;
+        match self.controller.hub_closed(|| hub.replace(launch)) {
+            Ok(events) => self.handle(events),
+            Err(RespawnError::Stopping) => Flow::Exit(0),
+            Err(RespawnError::Launch(error)) => {
+                tracing::error!("{error}");
+                Flow::Exit(1)
+            }
+        }
+    }
+
     fn save(&self, settings: &Settings) {
         if let Err(error) = settings.save(&self.state_path) {
             tracing::warn!("{error}");
@@ -215,24 +301,25 @@ where
 
     /// Starts helper `wait-device` on its own thread. Returns false when the thread fails.
     fn spawn_waiter(&mut self) -> bool {
-        if self.waiting {
+        if self.waiting == Some(self.generation) {
             return true;
         }
+        let generation = self.generation;
         let mut hub = self.waiter.clone();
         let sender = self.sender.clone();
         let spawned = thread::Builder::new()
             .name("kreo-hub-wait-device".to_owned())
             .spawn(move || {
                 let message = match hub.wait_device() {
-                    Ok(()) => Message::DeviceConnected,
-                    Err(error) => Message::DeviceWaitFailed(error),
+                    Ok(()) => Message::DeviceConnected(generation),
+                    Err(error) => Message::DeviceWaitFailed(generation, error),
                 };
                 // The controller thread can be gone when the daemon stops.
                 let _ = sender.send(message);
             });
         match spawned {
             Ok(_) => {
-                self.waiting = true;
+                self.waiting = Some(generation);
                 true
             }
             Err(error) => {
@@ -242,17 +329,18 @@ where
         }
     }
 
-    /// Waits for the Hub to exit after `wait-device` failed. Kills it when it stays.
-    fn close(&self) -> u8 {
+    /// Waits for the Hub to exit after `wait-device` failed, then starts it again. Kills it and
+    /// exits 1 when it stays.
+    fn close(&mut self) -> Flow {
         let deadline = Instant::now() + CLOSE_WAIT;
         while Instant::now() < deadline {
             if let Some(status) = self.hub.exited() {
-                return exit_code(status);
+                return self.hub_exited(status);
             }
             thread::sleep(CLOSE_POLL);
         }
         tracing::error!("Kreo KB Hub did not exit after it closed. Stopping it.");
         self.hub.kill();
-        1
+        Flow::Exit(1)
     }
 }

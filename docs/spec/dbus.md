@@ -6,9 +6,9 @@
 
 | Member | Signature | Behavior |
 | --- | --- | --- |
-| `GetSettings()` | `-> (s mode, i lighting, i audio, u gain, u smoothness)` | Returns the saved settings. -1 means None. |
+| `GetSettings()` | `-> (s mode, i lighting, i audio, u gain, u smoothness)` | Returns the saved settings. `audio` is the stored music effect that the follow rules read from the Hub. -1 means None. |
 | `SetLighting(u index)` | | Applies the lighting preset and saves mode Lighting. |
-| `SetMusic(i index, u gain, u smoothness)` | | -1 keeps the current Hub effect. Applies and saves mode Music. |
+| `SetMusic(u gain, u smoothness)` | | Applies and saves mode Music. The keyboard plays its stored music effect. |
 | `OpenEditor(s section)` | | Section is one of `device keys lighting audio macros`. Saves mode Hub and shows the Hub. |
 | `ShowHub()` | | Shows the Hub window. |
 | Property `State` | `s`, emits changes | `starting`, `waiting-for-device` or `ready`. |
@@ -18,7 +18,7 @@ Mode strings and ranges follow [settings.md](settings.md).
 
 ## Errors
 
-- `dev.upayan.KreoHub1.Error.InvalidArgument`: an index, gain, smoothness or section is out of range.
+- `dev.upayan.KreoHub1.Error.InvalidArgument`: a lighting index, gain, smoothness or section is out of range.
 - `dev.upayan.KreoHub1.Error.HubUnavailable`: the helper or the apply failed. The message is the helper or apply error text.
 - `dev.upayan.KreoHub1.Error.NoDevice`: the keyboard is not connected.
 
