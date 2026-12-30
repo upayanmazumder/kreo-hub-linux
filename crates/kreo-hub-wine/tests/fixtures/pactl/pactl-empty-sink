@@ -1,0 +1,3 @@
+#!/bin/sh
+# Replaces pactl in the capture tests. The default sink is empty.
+echo

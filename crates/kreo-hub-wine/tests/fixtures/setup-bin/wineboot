@@ -1,0 +1,6 @@
+#!/bin/sh
+# Replaces wineboot in the setup tests.
+state="$(dirname "$WINEPREFIX")"
+echo "wineboot $* $WINEDLLOVERRIDES" >> "$state/wine.log"
+[ -e "$state/wineboot-fails" ] && exit 5
+mkdir -p "$WINEPREFIX"

@@ -1,0 +1,10 @@
+#!/bin/sh
+# Replaces wine in the setup tests. Marker files next to the prefix pick the behavior.
+state="$(dirname "$WINEPREFIX")"
+echo "wine $*" >> "$state/wine.log"
+[ -e "$state/never-installs" ] && exit 0
+case "$*" in
+    *VERYSILENT*) [ -e "$state/interactive-only" ] && exit 0 ;;
+esac
+hub="$WINEPREFIX/drive_c/Program Files (x86)/Kreo KB Hub"
+mkdir -p "$hub" && : > "$hub/OemDrv.exe"
