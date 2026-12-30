@@ -18,6 +18,8 @@ overrides:
       - libgtk-4-1
       - libadwaita-1-0
       - curl
+    suggests:
+      - quickshell
   rpm:
     depends:
       - wine
@@ -25,3 +27,5 @@ overrides:
       - gtk4
       - libadwaita
       - curl
+    suggests:
+      - quickshell

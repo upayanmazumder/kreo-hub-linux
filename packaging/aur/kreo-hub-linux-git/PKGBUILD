@@ -8,6 +8,7 @@ arch=(x86_64)
 url='https://github.com/upayanmazumder/kreo-hub-linux'
 license=(MIT)
 depends=(wine libpulse gtk4 libadwaita curl)
+optdepends=('quickshell: Quickshell settings page in contrib')
 makedepends=(cargo git mingw-w64-gcc)
 options=(!lto)
 provides=("$_pkgname")
