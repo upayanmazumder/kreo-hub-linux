@@ -21,7 +21,9 @@ fn rule2_capture_off_with_a_settled_sink_follows_to_hub() {
         world.capture = true;
     });
     rig.clock.advance(Duration::from_secs(13));
+    // The user turned music off in the Hub. The Hub client stays.
     rig.world().capture = false;
+    assert!(rig.world().client);
     assert_eq!(rig.tick(), changed(Mode::Hub, 0, 1));
     assert!(!rig.actions().contains(&Call::Status));
 }
@@ -86,15 +88,65 @@ fn failed_read_keeps_the_previous_observation() {
 }
 
 #[test]
-fn three_misses_restart_the_hub() {
+fn pipewire_restart_starts_capture_again() {
     let mut rig = Rig::connected(saved(Mode::Music, 0, 1), |world| {
         hub_read(world, 0, 1);
+        world.capture = true;
     });
-    rig.world().capture = false;
+    rig.clock.advance(Duration::from_secs(60));
+    {
+        // A pipewire-pulse restart ends the capture stream and the Hub client.
+        let mut world = rig.world();
+        world.capture = false;
+        world.client = false;
+    }
+    assert_eq!(rig.tick(), []);
+    assert_eq!(rig.tick(), []);
+    assert_eq!(rig.tick(), []);
+    assert_eq!(
+        rig.actions(),
+        [
+            Call::Status,
+            Call::Status,
+            Call::Status,
+            Call::Tune(19, 8),
+            Call::ToggleAudio
+        ]
+    );
+    assert!(rig.world().capture);
+    assert!(rig.world().client);
+    assert_eq!(rig.controller.settings(), &saved(Mode::Music, 0, 1));
+    rig.world().calls.clear();
+    assert_eq!(rig.tick(), []);
+    assert_eq!(rig.actions(), []);
+}
+
+#[test]
+fn three_misses_with_a_failed_apply_restart_the_hub() {
+    let mut rig = Rig::connected(saved(Mode::Music, 0, 1), |world| {
+        hub_read(world, 0, 1);
+        world.capture = true;
+    });
+    {
+        let mut world = rig.world();
+        world.capture = false;
+        world.client = false;
+        world.dead_toggles = 2;
+    }
     assert_eq!(rig.tick(), []);
     assert_eq!(rig.tick(), []);
     assert_eq!(rig.tick(), [Event::RestartNeeded]);
-    assert_eq!(rig.actions(), [Call::Status, Call::Status, Call::Status]);
+    assert_eq!(
+        rig.actions(),
+        [
+            Call::Status,
+            Call::Status,
+            Call::Status,
+            Call::Tune(19, 8),
+            Call::ToggleAudio,
+            Call::ToggleAudio
+        ]
+    );
 }
 
 #[test]
@@ -107,7 +159,11 @@ fn capture_resets_the_misses() {
     assert_eq!(rig.tick(), []);
     rig.world().capture = true;
     assert_eq!(rig.tick(), []);
-    rig.world().capture = false;
+    {
+        let mut world = rig.world();
+        world.capture = false;
+        world.dead_toggles = 2;
+    }
     assert_eq!(rig.tick(), []);
     assert_eq!(rig.tick(), []);
     assert_eq!(rig.tick(), [Event::RestartNeeded]);

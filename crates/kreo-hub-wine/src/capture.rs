@@ -1,4 +1,5 @@
-//! `PactlCapture` reads the Hub playback capture and the default sink with `pactl`.
+//! `PactlCapture` reads the Hub playback capture, the Hub client and the default sink with
+//! `pactl`.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -15,34 +16,54 @@ const PACTL_TIMEOUT: Duration = Duration::from_secs(2);
 
 const HUB_APPLICATION: &str = "OemDrv.exe";
 
-/// The `pactl` JSON is not a list of source outputs.
+/// The `pactl` JSON is not a list of source outputs or clients.
 #[derive(Debug, thiserror::Error)]
-#[error("The pactl source output list is not valid JSON: {0}")]
-pub struct PactlError(#[from] serde_json::Error);
+#[error("The pactl {list} list is not valid JSON: {source}")]
+pub struct PactlError {
+    list: &'static str,
+    source: serde_json::Error,
+}
 
+/// One entry of a `pactl -f json list` output. Source outputs and clients both carry
+/// `properties`.
 #[derive(Deserialize)]
-struct SourceOutput {
+struct Entry {
     #[serde(default)]
     properties: HashMap<String, serde_json::Value>,
 }
 
-impl SourceOutput {
+impl Entry {
     fn property(&self, key: &str) -> Option<&str> {
         self.properties.get(key).and_then(serde_json::Value::as_str)
     }
 
-    fn is_hub_capture(&self) -> bool {
+    fn is_hub(&self) -> bool {
         self.property("application.name") == Some(HUB_APPLICATION)
-            && self.property("stream.capture.sink") == Some("true")
     }
+
+    fn is_hub_capture(&self) -> bool {
+        self.is_hub() && self.property("stream.capture.sink") == Some("true")
+    }
+}
+
+fn entries(json: &str, list: &'static str) -> Result<Vec<Entry>, PactlError> {
+    serde_json::from_str(json).map_err(|source| PactlError { list, source })
 }
 
 /// Reports whether `pactl -f json list source-outputs` output holds the Hub capture.
 ///
 /// The Hub capture has `application.name` `OemDrv.exe` and `stream.capture.sink` `true`.
 pub fn capture_present(json: &str) -> Result<bool, PactlError> {
-    let outputs: Vec<SourceOutput> = serde_json::from_str(json)?;
-    Ok(outputs.iter().any(SourceOutput::is_hub_capture))
+    Ok(entries(json, "source output")?
+        .iter()
+        .any(Entry::is_hub_capture))
+}
+
+/// Reports whether `pactl -f json list clients` output holds the Hub client.
+///
+/// The Hub client has `application.name` `OemDrv.exe`.
+pub fn client_present(json: &str) -> Result<bool, PactlError> {
+    Ok(entries(json, "client")?.iter().any(Entry::is_hub))
 }
 
 /// Implements [`Capture`] with `pactl`.
@@ -84,6 +105,11 @@ impl Capture for PactlCapture {
     fn present(&mut self) -> bool {
         self.output(&["-f", "json", "list", "source-outputs"])
             .is_some_and(|json| capture_present(&json).unwrap_or(false))
+    }
+
+    fn client(&mut self) -> bool {
+        self.output(&["-f", "json", "list", "clients"])
+            .is_some_and(|json| client_present(&json).unwrap_or(false))
     }
 
     fn default_sink(&mut self) -> Option<String> {

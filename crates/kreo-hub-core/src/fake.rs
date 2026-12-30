@@ -39,6 +39,8 @@ pub(crate) struct World {
     pub(crate) status: HubStatus,
     /// What `Capture::present` returns.
     pub(crate) capture: bool,
+    /// What `Capture::client` returns. Capture that starts brings the client back.
+    pub(crate) client: bool,
     /// What `Capture::default_sink` returns.
     pub(crate) sink: Option<String>,
     /// The number of `toggle-audio` calls that change nothing before toggles work.
@@ -56,6 +58,7 @@ impl Default for World {
             },
             status: HubStatus::Ready,
             capture: false,
+            client: true,
             sink: Some("speakers".to_owned()),
             dead_toggles: 0,
         }
@@ -130,6 +133,7 @@ impl Hub for FakeHub {
             world.dead_toggles -= 1;
         } else {
             world.capture = !world.capture;
+            world.client |= world.capture;
         }
         Ok(())
     }
@@ -141,6 +145,10 @@ pub(crate) struct FakeCapture(pub(crate) Shared);
 impl Capture for FakeCapture {
     fn present(&mut self) -> bool {
         self.0.borrow().capture
+    }
+
+    fn client(&mut self) -> bool {
+        self.0.borrow().client
     }
 
     fn default_sink(&mut self) -> Option<String> {

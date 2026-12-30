@@ -2,6 +2,7 @@
 # Replaces pactl in the capture tests.
 case "$*" in
     "-f json list source-outputs") cat "$(dirname "$0")/../source-outputs-capture-present.json" ;;
+    "-f json list clients") cat "$(dirname "$0")/../clients-hub-present.json" ;;
     get-default-sink) echo alsa_output.pci-0000_00_1f.3.analog-stereo ;;
     *) exit 1 ;;
 esac
