@@ -2,7 +2,7 @@
 
 use std::future::Future;
 
-use kreo_hub_core::{Gain, LightingPreset, MusicPreset, Section, Settings, Smoothness};
+use kreo_hub_core::{Gain, LightingPreset, Section, Settings, Smoothness};
 
 use crate::{DaemonState, KreoHubError};
 
@@ -21,11 +21,10 @@ pub trait KreoHubService: Send + Sync + 'static {
         preset: LightingPreset,
     ) -> impl Future<Output = Result<(), KreoHubError>> + Send;
 
-    /// `SetMusic(i index, u gain, u smoothness)`: applies and saves mode Music. None keeps the
-    /// current Hub effect.
+    /// `SetMusic(u gain, u smoothness)`: applies and saves mode Music. The keyboard plays its
+    /// stored music effect.
     fn set_music(
         &self,
-        preset: Option<MusicPreset>,
         gain: Gain,
         smoothness: Smoothness,
     ) -> impl Future<Output = Result<(), KreoHubError>> + Send;

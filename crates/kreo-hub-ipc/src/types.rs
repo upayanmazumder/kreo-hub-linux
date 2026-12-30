@@ -61,7 +61,7 @@ pub(crate) fn lighting_arg(index: u32) -> Result<LightingPreset, KreoHubError> {
     })?)
 }
 
-/// Parses the `SetMusic` index. -1 means None.
+/// Parses a music effect index. -1 means None.
 pub(crate) fn music_arg(index: i32) -> Result<Option<MusicPreset>, KreoHubError> {
     if index == -1 {
         return Ok(None);

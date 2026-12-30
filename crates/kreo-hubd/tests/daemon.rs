@@ -1,7 +1,7 @@
 //! Runs `kreo-hubd` with a fake `wine`, a fake helper and a fake `pactl`.
 //!
-//! Run these tests under `dbus-run-session --config-file tests/dbus-session.conf`. The D-Bus
-//! test skips with a printed reason when no session bus exists.
+//! Run these tests under `dbus-run-session --config-file tests/dbus-session.conf`. The daemon
+//! tests skip with a printed reason when no session bus exists.
 
 // The helpers below fail the test the same way the test bodies do. Clippy allows these only
 // inside `#[test]` functions, so the file allows them for its helpers.
@@ -12,7 +12,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixDatagram;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus};
-use std::sync::mpsc;
+use std::sync::{Mutex, MutexGuard, PoisonError, mpsc};
 use std::time::Duration;
 
 use futures_util::StreamExt;
@@ -26,12 +26,15 @@ const TIMEOUT: Duration = Duration::from_secs(20);
 
 const HUB_DIR: &str = "data/kreo-hub-linux/prefix/drive_c/Program Files (x86)/Kreo KB Hub";
 
-/// Logs every call. `toggle-audio` flips the capture that the fake `pactl` reports.
+/// Logs every call. `toggle-audio` flips the capture that the fake `pactl` reports. When the
+/// test made the `tuned` FIFO, each `tune` writes a line there.
 const FAKE_HELPER: &str = r#"#!/bin/sh
 state="$KREO_FAKE_STATE"
 echo "$*" >> "$state/calls"
 case "$1" in
-  tray|show|open|preset|tune) exit 0 ;;
+  tray|show|open|preset) exit 0 ;;
+  tune)
+    if [ -p "$state/tuned" ]; then echo tuned > "$state/tuned"; fi ;;
   status) echo ready ;;
   read) echo "-1 -1" ;;
   toggle-audio)
@@ -41,10 +44,14 @@ case "$1" in
 esac
 "#;
 
-/// Runs the helper. `OemDrv.exe` becomes a process that waits until it is killed.
+/// Runs the helper. `OemDrv.exe` becomes a process that waits until it is killed. When the test
+/// made the `started` FIFO, each Hub start writes its pid there.
 const FAKE_WINE: &str = r#"#!/bin/sh
 if [ "$1" = OemDrv.exe ]; then
   echo "$$" > "$KREO_FAKE_STATE/hub.pid"
+  if [ -p "$KREO_FAKE_STATE/started" ]; then
+    echo "$$" > "$KREO_FAKE_STATE/started"
+  fi
   exec tail -f /dev/null
 fi
 exec "$@"
@@ -64,12 +71,15 @@ case "$*" in
 esac
 "#;
 
-fn has_session_bus() -> bool {
-    let found = std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_some();
-    if !found {
+/// Every daemon owns the well-known bus name, so the tests that start one take turns.
+static BUS: Mutex<()> = Mutex::new(());
+
+fn take_bus() -> Option<MutexGuard<'static, ()>> {
+    if std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_none() {
         eprintln!("skipped: no session bus. Run the tests under dbus-run-session.");
+        return None;
     }
-    found
+    Some(BUS.lock().unwrap_or_else(PoisonError::into_inner))
 }
 
 fn script(path: &Path, text: &str) {
@@ -264,11 +274,17 @@ fn exits_78_without_the_hub() {
     assert!(!fixture.path("fake/hub.pid").exists());
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn serves_the_hub_on_the_bus() {
-    if !has_session_bus() {
-        return;
-    }
+#[test]
+fn serves_the_hub_on_the_bus() {
+    let Some(_bus) = take_bus() else { return };
+    tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .unwrap()
+        .block_on(serve_and_stop());
+}
+
+async fn serve_and_stop() {
     let fixture = Fixture::new(true);
     let mut daemon = fixture.spawn();
     let ready = tokio::task::block_in_place(|| fixture.ready());
@@ -319,4 +335,67 @@ async fn serves_the_hub_on_the_bus() {
     let status = tokio::task::block_in_place(|| daemon.wait());
     assert_eq!(status.code(), Some(0));
     assert!(!process_alive(hub_pid));
+}
+
+/// Reads the next line from a FIFO of the fakes. Fails the test after [`TIMEOUT`].
+fn next_line(fifo: &Path) -> String {
+    let (sender, receiver) = mpsc::channel();
+    let path = fifo.to_owned();
+    std::thread::spawn(move || {
+        let _ = sender.send(fs::read_to_string(path).unwrap());
+    });
+    receiver
+        .recv_timeout(TIMEOUT)
+        .expect("the fakes wrote nothing")
+        .trim()
+        .to_owned()
+}
+
+#[test]
+fn restarts_a_closed_hub() {
+    let Some(_bus) = take_bus() else { return };
+    let fixture = Fixture::new(true);
+    let started = fixture.path("fake/started");
+    let tuned = fixture.path("fake/tuned");
+    let made = Command::new("mkfifo")
+        .arg(&started)
+        .arg(&tuned)
+        .status()
+        .unwrap();
+    assert!(made.success());
+    let mut daemon = fixture.spawn();
+    let first = next_line(&started);
+    next_line(&tuned);
+    assert_eq!(fixture.ready().trim(), "READY=1");
+
+    let killed = Command::new("kill")
+        .args(["-KILL", &first])
+        .status()
+        .unwrap();
+    assert!(killed.success());
+    let second = next_line(&started);
+    next_line(&tuned);
+    assert_ne!(first, second);
+    assert!(process_alive(&second));
+    assert!(daemon.log().contains("Kreo KB Hub closed. Restarting it."));
+
+    // The new Hub runs tray before the daemon applies the saved Music mode again.
+    let calls = fixture.calls();
+    let trays: Vec<usize> = calls
+        .iter()
+        .enumerate()
+        .filter(|(_, call)| *call == "tray")
+        .map(|(index, _)| index)
+        .collect();
+    assert_eq!(trays.len(), 2, "{calls:?}");
+    assert!(calls[trays[1]..].contains(&"tune 19 8".to_owned()));
+
+    // The restart sends no second READY=1.
+    fixture.notify.set_nonblocking(true).unwrap();
+    let mut buffer = [0u8; 256];
+    assert!(fixture.notify.recv(&mut buffer).is_err());
+
+    signal(&daemon, "TERM");
+    assert_eq!(daemon.wait().code(), Some(0));
+    assert!(!process_alive(&second));
 }

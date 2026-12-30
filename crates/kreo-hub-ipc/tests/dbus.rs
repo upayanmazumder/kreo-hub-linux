@@ -95,19 +95,10 @@ impl KreoHubService for Fake {
         })
     }
 
-    async fn set_music(
-        &self,
-        preset: Option<MusicPreset>,
-        gain: Gain,
-        smoothness: Smoothness,
-    ) -> Result<(), KreoHubError> {
-        let effect = preset.map_or("keep".to_owned(), |preset| preset.to_string());
-        let call = format!("set_music {effect} {} {}", gain.tenths(), smoothness.get());
+    async fn set_music(&self, gain: Gain, smoothness: Smoothness) -> Result<(), KreoHubError> {
+        let call = format!("set_music {} {}", gain.tenths(), smoothness.get());
         self.run(call, |settings| {
             settings.mode = Mode::Music;
-            if preset.is_some() {
-                settings.music = preset;
-            }
             settings.gain = gain;
             settings.smoothness = smoothness;
         })
@@ -182,12 +173,12 @@ async fn proxy_calls_every_method_and_reads_state() {
         ("lighting".to_owned(), 1, -1, 19, 8)
     );
 
-    within(proxy.set_music(3, 12, 4)).await.unwrap();
-    within(proxy.set_music(-1, 20, 1)).await.unwrap();
+    within(proxy.set_music(12, 4)).await.unwrap();
+    within(proxy.set_music(20, 1)).await.unwrap();
     let expected = Settings {
         mode: Mode::Music,
         lighting: LightingPreset::new(1),
-        music: MusicPreset::new(3),
+        music: None,
         gain: Gain::new(20).unwrap(),
         smoothness: Smoothness::new(1).unwrap(),
     };
@@ -197,15 +188,15 @@ async fn proxy_calls_every_method_and_reads_state() {
     within(proxy.show_hub()).await.unwrap();
     assert_eq!(
         within(proxy.get_settings()).await.unwrap(),
-        ("native".to_owned(), 1, 3, 20, 1)
+        ("native".to_owned(), 1, -1, 20, 1)
     );
 
     assert_eq!(
         fake.calls(),
         [
             "set_lighting breathing",
-            "set_music light-field-change 12 4",
-            "set_music keep 20 1",
+            "set_music 12 4",
+            "set_music 20 1",
             "open_editor macros",
             "show_hub",
         ]
@@ -299,12 +290,10 @@ async fn out_of_range_arguments_are_invalid() {
     let fake = fake_of(&server).await;
 
     assert_invalid_argument(within(proxy.set_lighting(17)).await.unwrap_err());
-    assert_invalid_argument(within(proxy.set_music(10, 19, 8)).await.unwrap_err());
-    assert_invalid_argument(within(proxy.set_music(-2, 19, 8)).await.unwrap_err());
-    assert_invalid_argument(within(proxy.set_music(-1, 4, 8)).await.unwrap_err());
-    assert_invalid_argument(within(proxy.set_music(-1, 21, 8)).await.unwrap_err());
-    assert_invalid_argument(within(proxy.set_music(-1, 19, 0)).await.unwrap_err());
-    assert_invalid_argument(within(proxy.set_music(-1, 19, 13)).await.unwrap_err());
+    assert_invalid_argument(within(proxy.set_music(4, 8)).await.unwrap_err());
+    assert_invalid_argument(within(proxy.set_music(21, 8)).await.unwrap_err());
+    assert_invalid_argument(within(proxy.set_music(19, 0)).await.unwrap_err());
+    assert_invalid_argument(within(proxy.set_music(19, 13)).await.unwrap_err());
     assert_invalid_argument(within(proxy.open_editor("music")).await.unwrap_err());
 
     assert!(fake.calls().is_empty());
@@ -359,7 +348,7 @@ async fn errors_map_to_the_spec_names() {
     assert_eq!(message.as_deref(), Some("The Hub did not answer."));
 
     fake.with(|s| s.fail = Some(HubError::NoDevice));
-    let error = within(proxy.set_music(0, 19, 8)).await.unwrap_err();
+    let error = within(proxy.set_music(19, 8)).await.unwrap_err();
     assert!(
         matches!(&error, KreoHubError::NoDevice(text) if text == "Kreo KB Hub shows no keyboard."),
         "{error:?}"

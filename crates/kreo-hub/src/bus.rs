@@ -3,13 +3,12 @@
 use std::io::Write;
 
 use anyhow::Context;
-use kreo_hub_core::{Gain, LightingPreset, MusicPreset, Section, Smoothness};
+use kreo_hub_core::{Gain, LightingPreset, Section, Smoothness};
 use kreo_hub_ipc::{BUS_NAME, KreoHub1Proxy, KreoHubError};
 use zbus::Connection;
 use zbus::names::BusName;
 use zbus::proxy::CacheProperties;
 
-use crate::cli::Effect;
 use crate::error::{InvalidArgument, NotRunning};
 
 /// The D-Bus error names that mean the daemon is not on the bus.
@@ -23,7 +22,6 @@ const NOT_ON_BUS: [&str; 2] = [
 pub(crate) enum Call {
     Lighting(LightingPreset),
     Music {
-        effect: Option<Effect>,
         gain: Option<Gain>,
         smoothness: Option<Smoothness>,
     },
@@ -52,16 +50,9 @@ async fn dispatch(call: Call) -> anyhow::Result<Option<String>> {
             .set_lighting(u32::from(preset.index()))
             .await
             .map_err(failure)?,
-        Call::Music {
-            effect,
-            gain,
-            smoothness,
-        } => {
-            let (index, gain, smoothness) = music_args(&proxy, effect, gain, smoothness).await?;
-            proxy
-                .set_music(index, gain, smoothness)
-                .await
-                .map_err(failure)?;
+        Call::Music { gain, smoothness } => {
+            let (gain, smoothness) = music_args(&proxy, gain, smoothness).await?;
+            proxy.set_music(gain, smoothness).await.map_err(failure)?;
         }
         Call::Open(section) => proxy.open_editor(section.as_str()).await.map_err(failure)?,
         Call::Show => proxy.show_hub().await.map_err(failure)?,
@@ -73,22 +64,16 @@ async fn dispatch(call: Call) -> anyhow::Result<Option<String>> {
     Ok(None)
 }
 
-/// Fills omitted `music` values from the saved settings. `current` sends -1.
+/// Fills omitted `music` values from the saved settings.
 async fn music_args(
     proxy: &KreoHub1Proxy<'_>,
-    effect: Option<Effect>,
     gain: Option<Gain>,
     smoothness: Option<Smoothness>,
-) -> anyhow::Result<(i32, u32, u32)> {
-    let saved = if effect.is_none() || gain.is_none() || smoothness.is_none() {
+) -> anyhow::Result<(u32, u32)> {
+    let saved = if gain.is_none() || smoothness.is_none() {
         Some(proxy.settings().await.map_err(failure)?)
     } else {
         None
-    };
-    let index = match effect {
-        Some(Effect::Current) => -1,
-        Some(Effect::Preset(preset)) => i32::from(preset.index()),
-        None => i32::from(MusicPreset::to_wire(saved.as_ref().and_then(|s| s.music))),
     };
     let gain = gain
         .or(saved.as_ref().map(|s| s.gain))
@@ -98,7 +83,7 @@ async fn music_args(
         .or(saved.as_ref().map(|s| s.smoothness))
         .unwrap_or_default()
         .get();
-    Ok((index, u32::from(gain), u32::from(smoothness)))
+    Ok((u32::from(gain), u32::from(smoothness)))
 }
 
 /// Connects to the session bus. Fails with [`NotRunning`] when the daemon has no name.

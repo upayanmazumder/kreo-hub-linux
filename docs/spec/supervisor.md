@@ -30,7 +30,7 @@ fn follow(prev: Option<&Observation>, cur: &Observation, s: &Settings, now: Inst
 
 1. If `cur.capture && mode != Music`, set mode = Music.
 2. Else, if `!cur.capture && prev.capture && mode == Music && now - cur.sink_changed_at > 15 s`, set mode = Hub. The sink did not change, so the user turned off music lighting in the Hub.
-3. If `cur.music >= 0 && prev.music >= 0 && cur.music != prev.music && cur.music != s.music`, set music = cur.music. If `cur.capture`, also set mode = Music.
+3. If `cur.music >= 0 && prev.music >= 0 && cur.music != prev.music && cur.music != s.music`, set music = cur.music. If `cur.capture`, also set mode = Music. Only this rule changes `music`.
 4. If `cur.lighting >= 0 && prev.lighting >= 0 && cur.lighting != prev.lighting && cur.lighting != s.lighting`, set lighting = cur.lighting. If `!cur.capture`, also set mode = Lighting.
 
 Compare `s.music` and `s.lighting` as -1 when they are None.
@@ -50,10 +50,11 @@ A failed `read` skips the observation and keeps `prev`.
   2. If capture is present, run `toggle-audio`. Then wait for capture off, 10 times at 200 ms.
   3. On a timeout, fail with `Kreo audio lighting did not stop.`
 - Music:
-  1. If music is Some, run `preset audio <i>`.
-  2. Run `tune <gain> <smoothness>`.
-  3. If capture is absent, run `toggle-audio` up to 2 times. After each, wait for capture on, 10 times at 200 ms.
-  4. If capture is still absent, fail with `Kreo KB Hub did not start playback capture.`
+  1. Run `tune <gain> <smoothness>`.
+  2. If capture is absent, run `toggle-audio` up to 2 times. After each, wait for capture on, 10 times at 200 ms.
+  3. If capture is still absent, fail with `Kreo KB Hub did not start playback capture.`
+
+  The Music apply never runs `preset audio`. The keyboard plays the music effect that it stores. The Hub stores a music effect only on a real mouse click in its list. See the known limits in [helper.md](helper.md).
 - Hub: no action.
 
 A helper failure stops the apply. Its stderr text is the error message.
@@ -72,16 +73,19 @@ A helper failure stops the apply. Its stderr text is the error message.
    - Else apply the saved mode unless it is Hub. Then take a baseline.
    - Send `READY=1` and set `State=ready` or `State=waiting-for-device`.
 5. Loop while the Hub child lives:
-   - Not connected: set `State=waiting-for-device`. Run helper `wait-device` in its own thread. The thread posts `DeviceConnected` on the command channel, so commands that arrive meanwhile still run. Exit 1 from `wait-device` breaks the loop. On `DeviceConnected`: apply the saved mode, take a baseline, set connected = true and misses = 0, and set `State=ready`.
+   - Not connected: set `State=waiting-for-device`. Run helper `wait-device` in its own thread. The thread posts `DeviceConnected` on the command channel, so commands that arrive meanwhile still run. Exit 1 from `wait-device` means that the Hub closed. Wait up to 10 s for the Hub to exit, then restart it as in step 6. If it does not exit, kill it and exit 1. On `DeviceConnected`: apply the saved mode, take a baseline, set connected = true and misses = 0, and set `State=ready`.
+   - A message from a `wait-device` thread of an earlier Hub changes nothing.
    - Connected: tick every 3 s. Observe and follow.
      - If mode == Music and capture is absent: if `status` prints `disconnected`, set connected = false. Else increment misses. At 3 misses, log `Kreo KB Hub lost playback capture. Restarting the Hub.` and exit 1. systemd then restarts the service.
      - Any other case resets misses to 0.
-6. On SIGTERM or SIGINT, kill the Hub child and exit 0. When the Hub exits by itself, exit 0 if its status is 0, else exit 1.
+6. When the Hub child exits and the daemon did not ask for it, log `Kreo KB Hub closed. Restarting it.` and wait 1 s. Spawn the Hub again in the same process. Then run step 4 again: run helper `tray`, apply the saved mode unless it is Hub, and take a baseline. Do not send `READY=1` again. If the spawn fails, exit 1.
+   - The Hub quits when the user closes its window and its "Exit" setting is active. The Hub does not keep the tray setting that `tray` selects.
+7. On SIGTERM or SIGINT, kill the Hub child and exit 0. No Hub starts after the signal. The capture-loss rule in step 5 still exits 1.
 
 ## Commands
 
 - `SetLighting(i)`: lighting = i, apply Lighting, save mode Lighting, baseline.
-- `SetMusic(i, gain, smoothness)`: music = i, where -1 sets None so the apply keeps the current Hub effect. Set gain and smoothness, apply Music, save mode Music, baseline.
+- `SetMusic(gain, smoothness)`: set gain and smoothness, apply Music, save mode Music, baseline. `music` stays as the follow rules read it.
 - `OpenEditor(section)`: helper `open <section>`, save mode Hub, baseline.
 - `ShowHub`: helper `show`.
 
@@ -91,4 +95,5 @@ A failed apply saves nothing and returns the error.
 
 - `follow` rule tables with `rstest`. One row per rule and one row per non-match.
 - `Controller` tests use `FakeHub`, `FakeCapture` and `FakeClock`. Waits advance the fake clock and never sleep.
-- One test each for: every follow rule, the Lighting apply path, the Music apply path, the 3-miss restart and the disconnect path.
+- One test each for: every follow rule, the Lighting apply path, the Music apply path, the 3-miss restart, the disconnect path and the Hub restart after a close.
+- The Music apply test checks that no `preset audio` runs.

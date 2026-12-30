@@ -135,10 +135,7 @@ fn disconnect_path() {
         [Event::StateChanged(State::Ready)]
     );
     assert!(rig.controller.connected());
-    assert_eq!(
-        rig.actions(),
-        [Call::PresetMusic(0), Call::Tune(19, 8), Call::ToggleAudio]
-    );
+    assert_eq!(rig.actions(), [Call::Tune(19, 8), Call::ToggleAudio]);
     assert!(rig.world().capture);
 }
 
@@ -175,4 +172,57 @@ fn state_strings_match_dbus() {
     assert_eq!(State::Starting.as_str(), "starting");
     assert_eq!(State::WaitingForDevice.as_str(), "waiting-for-device");
     assert_eq!(State::Ready.to_string(), "ready");
+}
+
+#[test]
+fn closed_hub_starts_again_and_applies_the_saved_mode() {
+    let mut rig = Rig::connected(saved(Mode::Music, 3, 1), |world| {
+        hub_read(world, 3, 1);
+        world.capture = true;
+    });
+    // The Hub quit, so capture stopped with it.
+    rig.world().capture = false;
+    let before = rig.clock.elapsed();
+    let world = rig.world.clone();
+    let clock = rig.clock.clone();
+    let mut spawned_after = None;
+    let events = rig.controller.hub_closed(|| {
+        assert!(world.borrow().calls.is_empty());
+        spawned_after = Some(clock.elapsed() - before);
+        Ok::<(), ()>(())
+    });
+    assert_eq!(events, Ok(vec![Event::StateChanged(State::Ready)]));
+    assert_eq!(spawned_after, Some(Duration::from_secs(1)));
+    assert!(rig.controller.connected());
+    assert_eq!(
+        rig.actions(),
+        [Call::Tray, Call::Tune(19, 8), Call::ToggleAudio]
+    );
+    assert!(rig.world().capture);
+    assert_eq!(rig.controller.settings(), &saved(Mode::Music, 3, 1));
+    assert_eq!(rig.tick(), []);
+}
+
+#[test]
+fn closed_hub_without_a_keyboard_waits_for_the_device() {
+    let mut rig = Rig::connected(saved(Mode::Lighting, 0, 1), |world| {
+        hub_read(world, 0, 1);
+    });
+    rig.world().failing.push((Call::Tray, HubError::NoDevice));
+    assert_eq!(
+        rig.controller.hub_closed(|| Ok::<(), ()>(())),
+        Ok(vec![Event::StateChanged(State::WaitingForDevice)])
+    );
+    assert!(!rig.controller.connected());
+    assert_eq!(rig.actions(), [Call::Tray]);
+}
+
+#[test]
+fn closed_hub_that_does_not_start_returns_the_error() {
+    let mut rig = Rig::connected(saved(Mode::Lighting, 0, 1), |world| {
+        hub_read(world, 0, 1);
+    });
+    assert_eq!(rig.controller.hub_closed(|| Err("no wine")), Err("no wine"));
+    assert!(!rig.controller.connected());
+    assert_eq!(rig.actions(), []);
 }

@@ -3,9 +3,7 @@
 use std::sync::mpsc::SyncSender;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use kreo_hub_core::{
-    Command, Gain, LightingPreset, MusicPreset, Section, Settings, Smoothness, State,
-};
+use kreo_hub_core::{Command, Gain, LightingPreset, Section, Settings, Smoothness, State};
 use kreo_hub_ipc::{
     DaemonState, KreoHubError, KreoHubInterface, KreoHubService, emit_settings_changed,
     notify_state_changed, serve,
@@ -83,13 +81,8 @@ impl KreoHubService for DaemonService {
         self.run(Command::SetLighting(preset)).await
     }
 
-    async fn set_music(
-        &self,
-        preset: Option<MusicPreset>,
-        gain: Gain,
-        smoothness: Smoothness,
-    ) -> Result<(), KreoHubError> {
-        self.run(Command::SetMusic(preset, gain, smoothness)).await
+    async fn set_music(&self, gain: Gain, smoothness: Smoothness) -> Result<(), KreoHubError> {
+        self.run(Command::SetMusic(gain, smoothness)).await
     }
 
     async fn open_editor(&self, section: Section) -> Result<(), KreoHubError> {

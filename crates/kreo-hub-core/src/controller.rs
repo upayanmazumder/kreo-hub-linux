@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use crate::follow::{Observation, follow};
 use crate::hub::{Capture, Clock, Hub, HubError, HubStatus, Section};
-use crate::preset::{LightingPreset, MusicPreset};
+use crate::preset::LightingPreset;
 use crate::settings::{Gain, Mode, Settings, Smoothness};
 
 /// The number of capture checks after a toggle.
@@ -17,9 +17,13 @@ const WAIT_STEP: Duration = Duration::from_millis(200);
 const MUSIC_TOGGLES: u32 = 2;
 /// The number of ticks without capture in music mode that make the Hub restart.
 const MAX_MISSES: u8 = 3;
+/// The wait before the Hub starts again after it closed.
+const RESPAWN_WAIT: Duration = Duration::from_secs(1);
 
 /// The log line when the Hub loses playback capture.
 const LOST_CAPTURE: &str = "Kreo KB Hub lost playback capture. Restarting the Hub.";
+/// The log line when the Hub exits and the daemon did not ask for it.
+const HUB_CLOSED: &str = "Kreo KB Hub closed. Restarting it.";
 
 /// The value of the D-Bus `State` property.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -62,8 +66,8 @@ pub enum Event {
 pub enum Command {
     /// Shows a lighting preset.
     SetLighting(LightingPreset),
-    /// Starts music lighting. None keeps the current Hub effect.
-    SetMusic(Option<MusicPreset>, Gain, Smoothness),
+    /// Starts music lighting with the music effect that the keyboard stores.
+    SetMusic(Gain, Smoothness),
     /// Shows the Hub on a section page and hands control to the Hub.
     OpenEditor(Section),
     /// Shows the Hub window.
@@ -145,6 +149,21 @@ impl<H: Hub, C: Capture, K: Clock> Controller<H, C, K> {
         vec![Event::StateChanged(State::Ready)]
     }
 
+    /// Handles a Hub that exited when the daemon did not ask for it. Waits 1 s, starts the Hub
+    /// again with `spawn`, then runs [`Controller::start`]. A failed `spawn` returns its error.
+    pub fn hub_closed<E>(
+        &mut self,
+        spawn: impl FnOnce() -> Result<(), E>,
+    ) -> Result<Vec<Event>, E> {
+        tracing::warn!("{HUB_CLOSED}");
+        self.connected = false;
+        self.misses = 0;
+        self.prev = None;
+        self.clock.sleep(RESPAWN_WAIT);
+        spawn()?;
+        Ok(self.start())
+    }
+
     /// Applies `mode` with the saved presets and tuning, then takes a baseline.
     pub fn apply(&mut self, mode: Mode) -> Result<(), ControllerError> {
         let settings = self.settings.clone();
@@ -195,9 +214,8 @@ impl<H: Hub, C: Capture, K: Clock> Controller<H, C, K> {
                 };
                 self.apply_command(Mode::Lighting, next)?
             }
-            Command::SetMusic(preset, gain, smoothness) => {
+            Command::SetMusic(gain, smoothness) => {
                 let next = Settings {
-                    music: preset,
                     gain,
                     smoothness,
                     ..self.settings.clone()
@@ -261,10 +279,9 @@ impl<H: Hub, C: Capture, K: Clock> Controller<H, C, K> {
         Ok(())
     }
 
+    /// Runs no `preset audio`. The Hub stores a music effect only on a real mouse click, so
+    /// the keyboard plays its stored effect.
     fn apply_music(&mut self, settings: &Settings) -> Result<(), ControllerError> {
-        if let Some(preset) = settings.music {
-            self.hub.preset_music(preset)?;
-        }
         self.hub.tune(settings.gain, settings.smoothness)?;
         if self.capture.present() {
             return Ok(());
