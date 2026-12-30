@@ -45,17 +45,28 @@ static HWND control(HWND root, const char *class, int x, int y, int width, int h
     return c.found;
 }
 
-static BOOL send(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam, DWORD_PTR *result)
+static BOOL send_wait(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam,
+    DWORD_PTR *result, UINT timeout_ms)
 {
     DWORD_PTR ignored;
     return hwnd && SendMessageTimeoutA(hwnd, message, wparam, lparam,
-        SMTO_ABORTIFHUNG | SMTO_BLOCK, 1000, result ? result : &ignored);
+        SMTO_ABORTIFHUNG | SMTO_BLOCK, timeout_ms, result ? result : &ignored);
+}
+
+static BOOL send(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam, DWORD_PTR *result)
+{
+    return send_wait(hwnd, message, wparam, lparam, result, 1000);
+}
+
+static BOOL button_wait(HWND hwnd, UINT timeout_ms)
+{
+    return hwnd && send_wait(GetParent(hwnd), WM_COMMAND,
+        MAKEWPARAM(GetDlgCtrlID(hwnd), BN_CLICKED), (LPARAM)hwnd, NULL, timeout_ms);
 }
 
 static BOOL button(HWND hwnd)
 {
-    return hwnd && send(GetParent(hwnd), WM_COMMAND,
-        MAKEWPARAM(GetDlgCtrlID(hwnd), BN_CLICKED), (LPARAM)hwnd, NULL);
+    return button_wait(hwnd, 1000);
 }
 
 static BOOL click(HWND hwnd, int x, int y)
@@ -150,7 +161,9 @@ static BOOL save_lighting(HWND root)
         save = control(root, "Button", 1126, 501, 19, 19, 0);
         if (!save) Sleep(50);
     }
-    return button(save);
+    /* The save writes the effect to the keyboard before the click returns.
+     * Over the 2.4 GHz receiver this takes about 2.7 s. */
+    return button_wait(save, 8000);
 }
 
 static BOOL select_preset(HWND root, int y, int index, DWORD_PTR expected_count)

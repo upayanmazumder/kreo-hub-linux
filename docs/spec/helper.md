@@ -43,7 +43,7 @@ Exit 2 means an invalid command or argument for every command. The helper prints
 | `tune <5-20> <1-12>` | none | 0, 1 |
 | `toggle-audio` | none | 0, 1 |
 
-- `preset lighting <i>` selects the effect and saves it to the keyboard. The Hub shows a selected light effect as a preview only, so the helper then clicks the save button on the Light effect page. It exits 1 if the save button is missing.
+- `preset lighting <i>` selects the effect and saves it to the keyboard. The Hub shows a selected light effect as a preview only, so the helper then clicks the save button on the Light effect page. It exits 1 if the save button is missing. The save writes the effect to the keyboard before the click returns, so the helper waits up to 8 s for the save. Every other control uses a 1 s timeout.
 - `preset audio <i>` selects the effect only. The music page has no save button.
 - `show`, `status` and `read` print `Kreo KB Hub is not running.` on stderr when the Hub window is missing.
 - Other failures print the unavailable message on stderr.
@@ -62,7 +62,13 @@ Set these variables for every call:
 - `WINEDEBUG=-all`
 - `WINEDLLOVERRIDES=mscoree,mshtml=`
 
-Timeouts: 10 s per call. `tray` and `show` use 20 s. `wait-device` has no timeout. Kill the child on a timeout and treat it as exit 1.
+Timeouts: 10 s per call, also for `preset`. `tray` and `show` use 20 s. `wait-device` has no timeout. Kill the child on a timeout and treat it as exit 1.
+
+## Known limits
+
+- The Hub stores a music effect in the keyboard only on a real mouse click. `TVM_SELECTITEM` plays the effect at once but does not store it. Posted `WM_LBUTTONDOWN` and `WM_LBUTTONUP` messages to the tree do not select an item.
+- The Hub keeps a music effect that the helper sets until the Hub restores its stored effect. The Hub does this when it opens its music page again, and the follow rules then adopt the stored effect.
+- `apply(Music)` sets the music effect again after each Hub start and each keyboard connect.
 
 ## Build contingency
 
