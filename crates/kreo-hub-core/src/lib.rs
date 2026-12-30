@@ -14,7 +14,9 @@ mod state;
 
 pub use controller::{Command, Controller, ControllerError, Event, State};
 pub use follow::{Observation, SINK_SETTLE, follow};
-pub use hub::{Capture, Clock, Hub, HubError, HubRead, HubStatus, Section, SectionError};
+pub use hub::{
+    Capture, CaptureError, Clock, Hub, HubError, HubRead, HubStatus, Section, SectionError,
+};
 pub use preset::{LightingPreset, MusicPreset, PresetError};
 pub use settings::{Gain, JsonError, Mode, ModeError, Settings, Smoothness};
 pub use state::{DAMAGED, StateError, default_state_path, state_path};

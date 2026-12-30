@@ -3,6 +3,7 @@
 mod common;
 
 use std::fs;
+use std::path::{Path, PathBuf};
 
 use common::fixture;
 use kreo_hub_core::Capture;
@@ -79,4 +80,61 @@ fn missing_pactl_reports_nothing() {
     assert!(!capture.present());
     assert!(!capture.client());
     assert_eq!(capture.default_sink(), None);
+}
+
+/// Copies `pactl-move` and a source output list into `dir`. Returns the script path.
+fn move_rig(dir: &Path, source_outputs: &str) -> PathBuf {
+    let pactl = dir.join("pactl");
+    fs::copy(fixture("pactl/pactl-move"), &pactl).unwrap();
+    fs::copy(fixture(source_outputs), dir.join("source-outputs.json")).unwrap();
+    pactl
+}
+
+fn moves(dir: &Path) -> String {
+    fs::read_to_string(dir.join("moves.log")).unwrap_or_default()
+}
+
+#[test]
+fn moves_the_hub_capture_to_the_sink_monitor() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut capture =
+        PactlCapture::new(move_rig(dir.path(), "source-outputs-capture-present.json"));
+    capture
+        .move_to("alsa_output.pci-0000_04_00.1.pro-output-3")
+        .unwrap();
+    // Index 104 is the Hub. Index 81 is Firefox and stays.
+    assert_eq!(
+        moves(dir.path()),
+        "move-source-output 104 alsa_output.pci-0000_04_00.1.pro-output-3.monitor\n"
+    );
+}
+
+#[rstest]
+#[case("source-outputs-capture-absent.json")]
+#[case("source-outputs-other-apps.json")]
+#[case("source-outputs-empty.json")]
+fn moves_nothing_without_the_hub_capture(#[case] source_outputs: &str) {
+    let dir = tempfile::tempdir().unwrap();
+    let mut capture = PactlCapture::new(move_rig(dir.path(), source_outputs));
+    capture.move_to("speakers").unwrap();
+    assert_eq!(moves(dir.path()), "");
+}
+
+#[test]
+fn failed_move_reports_the_pactl_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut capture =
+        PactlCapture::new(move_rig(dir.path(), "source-outputs-capture-present.json"));
+    let error = capture.move_to("missing").unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "pactl did not move Kreo KB Hub capture 104 to missing.monitor: Failure: No such entity"
+    );
+}
+
+#[test]
+fn failed_list_fails_the_move() {
+    let mut capture = PactlCapture::new(fixture("pactl/pactl-fails"));
+    let error = capture.move_to("speakers").unwrap_err();
+    assert_eq!(error.to_string(), "pactl did not list the source outputs.");
 }

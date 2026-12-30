@@ -29,7 +29,7 @@ SUBSYSTEM=="hidraw", ATTRS{idVendor}=="258a", ATTRS{idProduct}=="010c", TAG+="ua
 
 ## PipeWire rule
 
-`dist/60-kreo-hub-linux.conf`, complete file. It lets WirePlumber move the Hub capture stream when the default output changes.
+`dist/60-kreo-hub-linux.conf`, complete file. It removes the don't-move flag from the Hub capture stream, so the stream can move to another output.
 
 ```
 # Kreo KB Hub asks Wine to pin its playback capture stream to one output.
@@ -42,7 +42,7 @@ pulse.rules = [
 ]
 ```
 
-The load of this drop-in from `/usr/share/pipewire/pipewire-pulse.conf.d/` is unverified. The hardware test checks it. If it does not load, install it to `/etc/pipewire/pipewire-pulse.conf.d/` and update this spec and `doctor`.
+`pipewire-pulse` loads this drop-in from `/usr/share/pipewire/pipewire-pulse.conf.d/`. This was measured on Sonder. The Hub still pins the stream to one output, so WirePlumber does not move it. The daemon moves it with `pactl` when the default output changes. See [supervisor.md](supervisor.md).
 
 ## systemd user unit
 

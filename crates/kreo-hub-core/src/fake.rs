@@ -7,7 +7,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use crate::hub::{Capture, Clock, Hub, HubError, HubRead, HubStatus, Section};
+use crate::hub::{Capture, CaptureError, Clock, Hub, HubError, HubRead, HubStatus, Section};
 use crate::preset::{LightingPreset, MusicPreset};
 use crate::settings::{Gain, Smoothness};
 
@@ -45,6 +45,10 @@ pub(crate) struct World {
     pub(crate) sink: Option<String>,
     /// The number of `toggle-audio` calls that change nothing before toggles work.
     pub(crate) dead_toggles: u32,
+    /// Every sink that `Capture::move_to` got, in order.
+    pub(crate) moves: Vec<String>,
+    /// The error that `Capture::move_to` returns, if any.
+    pub(crate) move_error: Option<CaptureError>,
 }
 
 impl Default for World {
@@ -61,6 +65,8 @@ impl Default for World {
             client: true,
             sink: Some("speakers".to_owned()),
             dead_toggles: 0,
+            moves: Vec::new(),
+            move_error: None,
         }
     }
 }
@@ -153,6 +159,12 @@ impl Capture for FakeCapture {
 
     fn default_sink(&mut self) -> Option<String> {
         self.0.borrow().sink.clone()
+    }
+
+    fn move_to(&mut self, sink: &str) -> Result<(), CaptureError> {
+        let mut world = self.0.borrow_mut();
+        world.moves.push(sink.to_owned());
+        world.move_error.clone().map_or(Ok(()), Err)
     }
 }
 

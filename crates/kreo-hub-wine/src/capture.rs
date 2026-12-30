@@ -1,12 +1,12 @@
 //! `PactlCapture` reads the Hub playback capture, the Hub client and the default sink with
-//! `pactl`.
+//! `pactl`. It also moves the Hub capture to another sink.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
-use kreo_hub_core::Capture;
+use kreo_hub_core::{Capture, CaptureError};
 use serde::Deserialize;
 
 use crate::process;
@@ -28,6 +28,8 @@ pub struct PactlError {
 /// `properties`.
 #[derive(Deserialize)]
 struct Entry {
+    #[serde(default)]
+    index: Option<u32>,
     #[serde(default)]
     properties: HashMap<String, serde_json::Value>,
 }
@@ -57,6 +59,17 @@ pub fn capture_present(json: &str) -> Result<bool, PactlError> {
     Ok(entries(json, "source output")?
         .iter()
         .any(Entry::is_hub_capture))
+}
+
+/// The indexes of the Hub capture streams in `pactl -f json list source-outputs` output.
+///
+/// An entry without an index is skipped.
+fn capture_indexes(json: &str) -> Result<Vec<u32>, PactlError> {
+    Ok(entries(json, "source output")?
+        .iter()
+        .filter(|entry| entry.is_hub_capture())
+        .filter_map(|entry| entry.index)
+        .collect())
 }
 
 /// Reports whether `pactl -f json list clients` output holds the Hub client.
@@ -99,6 +112,28 @@ impl PactlCapture {
         let finished = process::run(&mut command, Some(self.timeout)).ok()?;
         finished.status.success().then_some(finished.stdout)
     }
+
+    /// Runs `pactl move-source-output <index> <monitor>`.
+    fn move_one(&self, index: u32, monitor: &str) -> Result<(), CaptureError> {
+        let fail = |reason: String| {
+            CaptureError(format!(
+                "pactl did not move Kreo KB Hub capture {index} to {monitor}: {reason}"
+            ))
+        };
+        let mut command = Command::new(&self.pactl);
+        command.args(["move-source-output", &index.to_string(), monitor]);
+        let finished = process::run(&mut command, Some(self.timeout))
+            .map_err(|error| fail(error.to_string()))?;
+        if finished.status.success() {
+            return Ok(());
+        }
+        let stderr = finished.stderr.trim();
+        Err(fail(if stderr.is_empty() {
+            finished.status.to_string()
+        } else {
+            stderr.to_owned()
+        }))
+    }
 }
 
 impl Capture for PactlCapture {
@@ -116,5 +151,22 @@ impl Capture for PactlCapture {
         let stdout = self.output(&["get-default-sink"])?;
         let sink = stdout.trim();
         (!sink.is_empty()).then(|| sink.to_owned())
+    }
+
+    /// Moves every Hub capture stream to `<sink>.monitor`. It tries every stream and returns
+    /// the first error.
+    fn move_to(&mut self, sink: &str) -> Result<(), CaptureError> {
+        let json = self
+            .output(&["-f", "json", "list", "source-outputs"])
+            .ok_or_else(|| CaptureError("pactl did not list the source outputs.".to_owned()))?;
+        let indexes = capture_indexes(&json).map_err(|error| CaptureError(error.to_string()))?;
+        let monitor = format!("{sink}.monitor");
+        let mut first_error = None;
+        for index in indexes {
+            if let Err(error) = self.move_one(index, &monitor) {
+                first_error.get_or_insert(error);
+            }
+        }
+        first_error.map_or(Ok(()), Err)
     }
 }
