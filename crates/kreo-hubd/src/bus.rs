@@ -1,6 +1,5 @@
 //! The D-Bus side of the daemon. Methods become [`Message`] values for the controller thread.
 
-use std::sync::mpsc::SyncSender;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use kreo_hub_core::{Command, Gain, LightingPreset, Section, Settings, Smoothness, State};
@@ -9,13 +8,11 @@ use kreo_hub_ipc::{
     notify_state_changed, serve,
 };
 use tokio::runtime::Handle;
-use tokio::sync::oneshot;
 use zbus::Connection;
 use zbus::object_server::InterfaceRef;
 
-use crate::message::Message;
-
-const STOPPING: &str = "The Kreo daemon is stopping.";
+use crate::message::Commands;
+use crate::tray::KreoTray;
 
 /// The values that D-Bus reads without a trip to the controller thread.
 #[derive(Debug)]
@@ -49,26 +46,17 @@ pub(crate) fn daemon_state(state: State) -> DaemonState {
 
 /// Implements `dev.upayan.KreoHub1` by sending commands to the controller thread.
 pub(crate) struct DaemonService {
-    sender: SyncSender<Message>,
+    commands: Commands,
     shared: Arc<Shared>,
 }
 
 impl DaemonService {
-    pub(crate) fn new(sender: SyncSender<Message>, shared: Arc<Shared>) -> Self {
-        Self { sender, shared }
+    pub(crate) fn new(commands: Commands, shared: Arc<Shared>) -> Self {
+        Self { commands, shared }
     }
 
     async fn run(&self, command: Command) -> Result<(), KreoHubError> {
-        let (reply, answer) = oneshot::channel();
-        let sender = self.sender.clone();
-        // A full channel blocks the send, so it runs off the async workers.
-        tokio::task::spawn_blocking(move || sender.send(Message::Command(command, reply)))
-            .await
-            .map_err(|_| KreoHubError::hub_unavailable(STOPPING))?
-            .map_err(|_| KreoHubError::hub_unavailable(STOPPING))?;
-        answer
-            .await
-            .map_err(|_| KreoHubError::hub_unavailable(STOPPING))?
+        self.commands.run(command).await
     }
 }
 
@@ -105,6 +93,8 @@ pub(crate) struct Bus {
     _connection: Connection,
     iface: InterfaceRef<KreoHubInterface<DaemonService>>,
     shared: Arc<Shared>,
+    /// The tray icon. It is None when the tray did not start.
+    tray: Option<ksni::Handle<KreoTray>>,
 }
 
 impl Bus {
@@ -118,12 +108,27 @@ impl Bus {
             _connection: connection,
             iface,
             shared,
+            tray: None,
         })
+    }
+
+    /// Makes the tray follow `State` and `SettingsChanged`.
+    pub(crate) fn attach_tray(&mut self, tray: ksni::Handle<KreoTray>) {
+        self.tray = Some(tray);
+    }
+
+    fn update_tray(&self, update: impl FnOnce(&mut KreoTray)) {
+        if let Some(tray) = &self.tray
+            && self.runtime.block_on(tray.update(update)).is_none()
+        {
+            tracing::warn!("The Kreo tray icon stopped.");
+        }
     }
 
     /// Sets `State` and emits its change. Call it from the controller thread.
     pub(crate) fn set_state(&self, state: State) {
         *lock(&self.shared.state) = daemon_state(state);
+        self.update_tray(|tray| tray.set_state(state));
         if let Err(error) = self.runtime.block_on(notify_state_changed(&self.iface)) {
             tracing::warn!("Kreo could not announce the state {state}: {error}");
         }
@@ -132,6 +137,7 @@ impl Bus {
     /// Publishes saved settings and emits `SettingsChanged`. Call it from the controller thread.
     pub(crate) fn settings_changed(&self, settings: &Settings) {
         *lock(&self.shared.settings) = settings.clone();
+        self.update_tray(|tray| tray.set_settings(settings.clone()));
         let emitter = self.iface.signal_emitter();
         if let Err(error) = self
             .runtime
