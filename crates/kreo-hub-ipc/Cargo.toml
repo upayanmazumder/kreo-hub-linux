@@ -1,0 +1,23 @@
+[package]
+name = "kreo-hub-ipc"
+description = "D-Bus interface types, proxy and error names for dev.upayan.KreoHub1"
+publish = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+kreo-hub-core = { path = "../kreo-hub-core" }
+thiserror.workspace = true
+zbus = { version = "6.8", default-features = false, features = ["tokio", "proxy", "service"] }
+
+[dev-dependencies]
+futures-util = { version = "0.3", default-features = false }
+proptest.workspace = true
+rstest.workspace = true
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
+
+[lints]
+workspace = true
