@@ -12,6 +12,10 @@
           "type": "toml",
           "path": "Cargo.toml",
           "jsonpath": "$.workspace.package.version"
+        },
+        {
+          "type": "generic",
+          "path": "packaging/aur/kreo-hub-linux/PKGBUILD"
         }
       ]
     }

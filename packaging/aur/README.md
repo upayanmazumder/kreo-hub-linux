@@ -7,6 +7,14 @@
 
 The release workflow publishes `kreo-hub-linux` when the `AUR_SSH_PRIVATE_KEY` repository secret exists. Without the secret it skips the AUR step.
 
+## Version tracking
+
+The in-tree `kreo-hub-linux/PKGBUILD` tracks the latest release. Each release pull request from release-please updates its `pkgver` line. The `x-release-please-version` comment on that line marks it for release-please. `pkgrel` stays at `1`.
+
+The in-tree `sha256sums` stays at `SKIP`, because the source tarball exists only after the tag. The release workflow reads the tarball checksum from `SHA256SUMS` and writes it into the copy that it publishes to the AUR.
+
+To install a release from the tagged tree, run `makepkg -si` in `packaging/aur/kreo-hub-linux`.
+
 ## Test a package
 
 Build in a clean chroot. The `devtools` package provides `pkgctl`.
