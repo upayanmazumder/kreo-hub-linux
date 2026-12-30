@@ -1,6 +1,6 @@
 [package]
 name = "kreo-hub-core"
-description = "Presets, settings, state file and follow rules for kreo-hub-linux"
+description = "Presets, settings, state file, follow rules and the controller for kreo-hub-linux"
 publish = false
 version.workspace = true
 edition.workspace = true
