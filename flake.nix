@@ -51,7 +51,8 @@
           '';
 
           preFixup = ''
-            gappsWrapperArgs+=(--prefix PATH : ${pkgs.lib.makeBinPath (runtimeTools pkgs)})
+            # The tray starts kreo-hub-settings by name, so the package's own bin goes first.
+            gappsWrapperArgs+=(--prefix PATH : ${pkgs.lib.makeBinPath (runtimeTools pkgs)} --prefix PATH : $out/bin)
           '';
 
           meta = {

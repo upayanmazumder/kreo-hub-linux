@@ -32,7 +32,7 @@ These run on a machine with a Swarm 75. Each must pass before Wave D.
 1. `kreo-hub doctor` prints no `fail`.
 2. The daemon starts. The Hub window stays hidden. The tray icon shows. `kreo-hub status` prints `ready`.
 3. `kreo-hub lighting breathing` makes the keyboard breathe. `kreo-hub get --json` shows `"mode":"lighting","lighting":1`.
-4. `kreo-hub music --effect audio-dance --gain 1.9 --smoothness 8` makes the keys react to music. `pactl -f json list source-outputs` lists `OemDrv.exe`.
+4. `kreo-hub music --gain 1.9 --smoothness 8` makes the keys react to music. `pactl -f json list source-outputs` lists `OemDrv.exe`.
 5. After `pactl set-default-sink <other sink>`, the music effect keeps working.
 6. A different music effect picked in the Hub window (`kreo-hub show`) appears in `get --json` within 6 s.
 7. Music turned off in the Hub makes `mode` become `native` within 21 s. Capture stays off.

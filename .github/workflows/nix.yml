@@ -38,4 +38,4 @@ jobs:
             exit 1
           fi
       - name: Check the dev shell
-        run: nix develop --command bash -c 'command -v cargo wine pactl x86_64-w64-mingw32-gcc'
+        run: nix develop --command bash -c 'for tool in cargo wine pactl x86_64-w64-mingw32-gcc; do command -v "$tool" || exit 1; done'

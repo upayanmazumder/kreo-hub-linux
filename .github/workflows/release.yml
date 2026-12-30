@@ -51,6 +51,8 @@ jobs:
       TAG: ${{ inputs.tag || github.ref_name }}
       GH_TOKEN: ${{ github.token }}
       HAS_AUR_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY != '' }}
+      # A prerelease tag such as v0.2.0-rc.1 has a hyphen, which pkgver does not allow.
+      IS_PRERELEASE: ${{ contains(inputs.tag || github.ref_name, '-') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -60,17 +62,25 @@ jobs:
         with:
           path: dist-out
           merge-multiple: true
+      # release-please creates the release first. A tag pushed by hand has none yet.
+      - name: Create the release if it is missing
+        run: |
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            flags=()
+            if [ "$IS_PRERELEASE" = 'true' ]; then flags+=(--prerelease); fi
+            gh release create "$TAG" --verify-tag --title "$TAG" --generate-notes "${flags[@]}" --repo "$GITHUB_REPOSITORY"
+          fi
       - name: Upload the files to the release
         run: gh release upload "$TAG" dist-out/* --clobber --repo "$GITHUB_REPOSITORY"
       - name: Update the AUR package file
-        if: env.HAS_AUR_KEY == 'true'
+        if: env.HAS_AUR_KEY == 'true' && env.IS_PRERELEASE != 'true'
         run: |
           ver="${TAG#v}"
           source_sum=$(grep " kreo-hub-linux-$ver.tar.gz\$" dist-out/SHA256SUMS | cut -d' ' -f1)
           test -n "$source_sum"
           sed -i "s/^pkgver=.*/pkgver=$ver/; s/^pkgrel=.*/pkgrel=1/; s/^sha256sums=.*/sha256sums=('$source_sum')/" packaging/aur/kreo-hub-linux/PKGBUILD
       - name: Publish kreo-hub-linux to the AUR
-        if: env.HAS_AUR_KEY == 'true'
+        if: env.HAS_AUR_KEY == 'true' && env.IS_PRERELEASE != 'true'
         uses: KSXGitHub/github-actions-deploy-aur@084b0d9b15415bf9cdb65d44dad1efe37a354050 # v4.2.0
         with:
           pkgname: kreo-hub-linux
@@ -83,3 +93,6 @@ jobs:
       - name: Skip the AUR step
         if: env.HAS_AUR_KEY != 'true'
         run: echo "::notice::AUR_SSH_PRIVATE_KEY is not set. Skipping the AUR step."
+      - name: Skip the AUR step for a prerelease
+        if: env.HAS_AUR_KEY == 'true' && env.IS_PRERELEASE == 'true'
+        run: echo "::notice::$TAG is a prerelease. Skipping the AUR step."

@@ -55,7 +55,7 @@ sudo apt install ./kreo-hub-linux_<version>_amd64.deb wine32:i386
 ### Fedora
 
 ```sh
-sudo dnf install ./kreo-hub-linux-<version>.x86_64.rpm
+sudo dnf install ./kreo-hub-linux-<version>-1.x86_64.rpm
 ```
 
 ### NixOS
@@ -64,6 +64,18 @@ The repository is a flake. Add it to your inputs:
 
 ```nix
 inputs.kreo-hub-linux.url = "github:upayanmazumder/kreo-hub-linux";
+```
+
+The module below reads `inputs`. NixOS does not pass `inputs` to modules by default, so pass it through `specialArgs`:
+
+```nix
+outputs = inputs@{ nixpkgs, ... }: {
+  nixosConfigurations.my-host = nixpkgs.lib.nixosSystem {
+    system = "x86_64-linux";
+    specialArgs = { inherit inputs; };
+    modules = [ ./configuration.nix ];
+  };
+};
 ```
 
 Then add the package in a NixOS module. `services.udev.packages` installs the device access rule. `systemd.packages` installs the user service. `services.pipewire.configPackages` installs the PipeWire rule.
@@ -154,7 +166,7 @@ journalctl --user -u kreo-hub
 
 - `kreo-hub.service is not running`: start it with `systemctl --user start kreo-hub.service`.
 - `Kreo KB Hub is not installed`: run `kreo-hub setup`.
-- The checksum does not match: Kreo changed the installer. Download `Kreo_KB_Software.exe` from https://kreo-tech.com/pages/downloads-1 and run `kreo-hub setup --installer <file>`. Other Hub versions are untested.
+- The checksum does not match: Kreo changed the installer. A new download does not match the pinned checksum either. Download `Kreo_KB_Software.exe` from https://kreo-tech.com/pages/downloads-1 yourself and run `kreo-hub setup --installer <file> --skip-verify`. This skips the checksum check, so use only a file from the Kreo site. Other Hub versions are untested.
 - A hidraw node fails the access check: unplug the receiver and plug it in again.
 - Music lighting stops when you switch the output: check that `doctor` finds the PipeWire rule. Then restart PipeWire with `systemctl --user restart pipewire-pulse.service`.
 
