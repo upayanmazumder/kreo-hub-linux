@@ -105,3 +105,26 @@ jobs:
             echo "The helper status command did not print the not-running message."
             exit 1
           fi
+
+  install:
+    name: install
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install mingw-w64, GTK, libadwaita and the desktop file validators
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 libgtk-4-dev libadwaita-1-dev desktop-file-utils appstream
+      - name: Install the toolchain
+        run: rustup show
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Install into a temp directory and compare it with the spec
+        run: |
+          stage="$(mktemp -d)"
+          make install DESTDIR="$stage" PREFIX=/usr
+          tests/install-check.sh "$stage/usr"
+          echo "STAGE=$stage" >> "$GITHUB_ENV"
+      - name: Validate the desktop entry
+        run: desktop-file-validate "$STAGE/usr/share/applications/dev.upayan.KreoHub.desktop"
+      - name: Validate the AppStream metadata
+        run: appstreamcli validate --no-net "$STAGE/usr/share/metainfo/dev.upayan.KreoHub.metainfo.xml"

@@ -1,0 +1,30 @@
+[Unit]
+Description=Kreo KB Hub on Linux
+Documentation=man:kreo-hubd(8) https://github.com/upayanmazumder/kreo-hub-linux
+PartOf=graphical-session.target
+After=graphical-session.target pipewire-pulse.service
+Wants=pipewire-pulse.service
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=notify
+NotifyAccess=main
+ExecStart=/usr/bin/kreo-hubd
+TimeoutStartSec=90
+TimeoutStopSec=15
+Nice=10
+MemoryHigh=1G
+MemoryMax=2G
+TasksMax=256
+NoNewPrivileges=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+Restart=on-failure
+RestartSec=5s
+RestartSteps=4
+RestartMaxDelaySec=60s
+RestartPreventExitStatus=78
+
+[Install]
+WantedBy=graphical-session.target
