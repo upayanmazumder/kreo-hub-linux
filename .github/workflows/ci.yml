@@ -25,6 +25,8 @@ jobs:
           persist-credentials: false
       - name: Install the toolchain
         run: rustup show
+      - name: Install GTK and libadwaita
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgtk-4-dev libadwaita-1-dev
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
@@ -38,8 +40,8 @@ jobs:
           persist-credentials: false
       - name: Install the toolchain
         run: rustup show
-      - name: Install D-Bus
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends dbus
+      - name: Install D-Bus, GTK and libadwaita
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends dbus libgtk-4-dev libadwaita-1-dev
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Run the tests on a private session bus
         run: dbus-run-session --config-file=tests/dbus-session.conf -- cargo test --workspace --all-features --locked
@@ -111,8 +113,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Install mingw-w64 and the desktop file validators
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 desktop-file-utils appstream
+      - name: Install mingw-w64, GTK, libadwaita and the desktop file validators
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 libgtk-4-dev libadwaita-1-dev desktop-file-utils appstream
       - name: Install the toolchain
         run: rustup show
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3

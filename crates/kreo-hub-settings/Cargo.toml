@@ -1,0 +1,25 @@
+[package]
+name = "kreo-hub-settings"
+description = "The GTK4 and libadwaita settings app of kreo-hub-linux"
+publish = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+futures-util = { version = "0.3", default-features = false }
+kreo-hub-core = { path = "../kreo-hub-core" }
+kreo-hub-ipc = { path = "../kreo-hub-ipc" }
+relm4 = { version = "0.11", default-features = false, features = ["libadwaita", "gnome_46"] }
+tokio = { version = "1", features = ["macros", "sync"] }
+zbus = { version = "6.8", default-features = false, features = ["tokio", "proxy"] }
+
+[dev-dependencies]
+proptest.workspace = true
+rstest.workspace = true
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
+
+[lints]
+workspace = true

@@ -14,10 +14,7 @@ root="$1"
 spec=docs/spec/install-layout.md
 
 # The spec lists these files, but the issues that add them are still open.
-# Issue #9 adds kreo-hub-settings. Remove its line from here in that pull request.
-pending=(
-    bin/kreo-hub-settings
-)
+pending=()
 
 # The list runs from the first bullet to "The source files live in".
 expected="$(

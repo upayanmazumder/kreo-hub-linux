@@ -47,7 +47,7 @@ ASSETS := target/dist-assets
 INSTALL_DIR := install -d -m 0755
 INSTALL_FILE := install -m 0644
 INSTALL_BIN := install -m 0755
-BINS := kreo-hub kreo-hubd
+BINS := kreo-hub kreo-hubd kreo-hub-settings
 ROOT = $(DESTDIR)$(PREFIX)
 
 .PHONY: dist-assets
