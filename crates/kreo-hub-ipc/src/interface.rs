@@ -6,7 +6,7 @@ use kreo_hub_core::Settings;
 use zbus::Connection;
 use zbus::object_server::{InterfaceRef, SignalEmitter};
 
-use crate::types::{gain_arg, lighting_arg, music_arg, section_arg, smoothness_arg};
+use crate::types::{gain_arg, lighting_arg, section_arg, smoothness_arg};
 use crate::{
     BUS_NAME, INTERFACE_NAME, KreoHubError, KreoHubService, OBJECT_PATH, SettingsTuple,
     settings_to_wire,
@@ -46,11 +46,10 @@ impl<S: KreoHubService> KreoHubInterface<S> {
         self.service.set_lighting(lighting_arg(index)?).await
     }
 
-    async fn set_music(&self, index: i32, gain: u32, smoothness: u32) -> Result<(), KreoHubError> {
-        let preset = music_arg(index)?;
+    async fn set_music(&self, gain: u32, smoothness: u32) -> Result<(), KreoHubError> {
         let gain = gain_arg(gain)?;
         let smoothness = smoothness_arg(smoothness)?;
-        self.service.set_music(preset, gain, smoothness).await
+        self.service.set_music(gain, smoothness).await
     }
 
     async fn open_editor(&self, section: String) -> Result<(), KreoHubError> {

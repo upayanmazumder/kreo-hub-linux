@@ -60,23 +60,19 @@ fn music_apply_path() {
     let smoothness = Smoothness::new(4).unwrap();
     let events = rig
         .controller
-        .command(Command::SetMusic(music(2), gain, smoothness))
+        .command(Command::SetMusic(gain, smoothness))
         .unwrap();
+    // The settings keep the music effect that the follow rules read from the Hub.
     let expected = Settings {
         gain,
         smoothness,
-        ..saved(Mode::Music, 2, 1)
+        ..saved(Mode::Music, 0, 1)
     };
     assert_eq!(events, [Event::SettingsChanged(expected.clone())]);
     assert_eq!(rig.controller.settings(), &expected);
     assert_eq!(
         rig.actions(),
-        [
-            Call::PresetMusic(2),
-            Call::Tune(10, 4),
-            Call::ToggleAudio,
-            Call::ToggleAudio
-        ]
+        [Call::Tune(10, 4), Call::ToggleAudio, Call::ToggleAudio]
     );
     assert_eq!(rig.clock.elapsed() - before, Duration::from_millis(2200));
 }
@@ -88,13 +84,9 @@ fn music_apply_with_capture_does_not_toggle() {
         world.capture = true;
     });
     rig.controller
-        .command(Command::SetMusic(
-            music(2),
-            Gain::default(),
-            Smoothness::default(),
-        ))
+        .command(Command::SetMusic(Gain::default(), Smoothness::default()))
         .unwrap();
-    assert_eq!(rig.actions(), [Call::PresetMusic(2), Call::Tune(19, 8)]);
+    assert_eq!(rig.actions(), [Call::Tune(19, 8)]);
 }
 
 #[test]
@@ -106,11 +98,7 @@ fn music_apply_fails_when_capture_does_not_start() {
     let before = rig.clock.elapsed();
     let error = rig
         .controller
-        .command(Command::SetMusic(
-            music(2),
-            Gain::default(),
-            Smoothness::default(),
-        ))
+        .command(Command::SetMusic(Gain::default(), Smoothness::default()))
         .unwrap_err();
     assert_eq!(error, ControllerError::CaptureDidNotStart);
     assert_eq!(
@@ -127,25 +115,14 @@ fn music_apply_fails_when_capture_does_not_start() {
 }
 
 #[test]
-fn set_music_without_an_effect_keeps_the_hub_effect() {
-    let mut rig = Rig::connected(saved(Mode::Music, 0, 1), |world| {
-        hub_read(world, 0, 1);
+fn music_apply_runs_no_preset_audio() {
+    let mut rig = Rig::connected(saved(Mode::Hub, 4, 1), |world| {
+        hub_read(world, 4, 1);
         world.capture = true;
     });
-    let events = rig
-        .controller
-        .command(Command::SetMusic(
-            None,
-            Gain::default(),
-            Smoothness::default(),
-        ))
-        .unwrap();
-    let expected = Settings {
-        music: None,
-        ..saved(Mode::Music, 0, 1)
-    };
-    assert_eq!(events, [Event::SettingsChanged(expected)]);
+    assert_eq!(rig.controller.apply(Mode::Music), Ok(()));
     assert_eq!(rig.actions(), [Call::Tune(19, 8)]);
+    assert_eq!(rig.controller.settings().music, music(4));
 }
 
 #[test]

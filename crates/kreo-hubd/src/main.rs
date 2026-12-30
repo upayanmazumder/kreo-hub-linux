@@ -21,7 +21,7 @@ use tokio::signal::unix::{Signal, SignalKind, signal};
 
 use crate::bus::{Bus, DaemonService, Shared};
 use crate::message::CHANNEL_SIZE;
-use crate::supervisor::{Channel, HubChild, Supervisor, SystemClock};
+use crate::supervisor::{Channel, HubChild, Launch, Supervisor, SystemClock};
 
 /// The exit code when the Hub is not installed. The unit sets `RestartPreventExitStatus=78`.
 const NOT_INSTALLED: u8 = 78;
@@ -80,10 +80,19 @@ fn run() -> anyhow::Result<u8> {
 
     let hub = HubChild::new(launch_hub(&wine, &paths)?);
     runtime.spawn(signals.stop(hub.clone()));
+    let launch: Launch = Box::new(move || launch_hub(&wine, &paths));
 
     let controller = Controller::new(helper.clone(), capture, SystemClock, settings);
     let channel = Channel { sender, receiver };
-    let supervisor = Supervisor::new(controller, helper, channel, bus, state_path, hub.clone());
+    let supervisor = Supervisor::new(
+        controller,
+        helper,
+        channel,
+        bus,
+        state_path,
+        hub.clone(),
+        launch,
+    );
     let code = thread::Builder::new()
         .name("kreo-hub-controller".to_owned())
         .spawn(move || supervisor.run())
@@ -131,14 +140,14 @@ impl Signals {
         })
     }
 
-    /// Kills the Hub and exits 0 on the first signal.
+    /// Kills the Hub and exits 0 on the first signal. The Hub does not start again.
     async fn stop(mut self, hub: HubChild) {
         tokio::select! {
             _ = self.term.recv() => {}
             _ = self.int.recv() => {}
         }
         tracing::info!("Kreo is stopping Kreo KB Hub.");
-        hub.kill();
+        hub.stop();
         std::process::exit(0);
     }
 }

@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use clap::builder::{PossibleValuesParser, TypedValueParser};
 use clap::{Parser, Subcommand, ValueEnum};
-use kreo_hub_core::{Gain, LightingPreset, MusicPreset, PresetError, Section, Smoothness};
+use kreo_hub_core::{Gain, LightingPreset, Section, Smoothness};
 
 /// Control Kreo KB Hub on Linux.
 #[derive(Debug, Parser)]
@@ -39,11 +39,9 @@ pub(crate) enum Command {
         #[arg(value_name = "SLUG|INDEX")]
         preset: LightingPreset,
     },
-    /// React to music. Omitted values keep the saved values.
+    /// React to music with the effect that the keyboard stores. Omitted values keep the saved
+    /// values. Change the effect in the Hub with kreo-hub open audio.
     Music {
-        /// The music preset slug or index, or current to keep the Hub effect.
-        #[arg(long, value_name = "SLUG|INDEX|current", value_parser = parse_effect)]
-        effect: Option<Effect>,
         /// The gain from 0.5 to 2.0 with one decimal digit.
         #[arg(long, value_name = "0.5-2.0", value_parser = parse_gain)]
         gain: Option<Gain>,
@@ -68,22 +66,6 @@ pub(crate) enum Command {
         /// The shell.
         shell: CompletionShell,
     },
-}
-
-/// The `--effect` value of `music`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Effect {
-    /// Keep the effect that the Hub shows. The CLI sends -1.
-    Current,
-    /// Use this preset.
-    Preset(MusicPreset),
-}
-
-fn parse_effect(text: &str) -> Result<Effect, PresetError> {
-    if text == "current" {
-        return Ok(Effect::Current);
-    }
-    text.parse().map(Effect::Preset)
 }
 
 /// Parses a gain such as `1.9` into tenths.
@@ -182,15 +164,5 @@ mod tests {
     #[case("3.0", None)]
     fn smoothness(#[case] text: &str, #[case] value: Option<u8>) {
         assert_eq!(parse_smoothness(text).ok().map(Smoothness::get), value);
-    }
-
-    #[rstest]
-    #[case("current", Some(Effect::Current))]
-    #[case("dazzling", Some(Effect::Preset(MusicPreset::new(1).unwrap())))]
-    #[case("9", Some(Effect::Preset(MusicPreset::new(9).unwrap())))]
-    #[case("10", None)]
-    #[case("Current", None)]
-    fn effects(#[case] text: &str, #[case] effect: Option<Effect>) {
-        assert_eq!(parse_effect(text).ok(), effect);
     }
 }

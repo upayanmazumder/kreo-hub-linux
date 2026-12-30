@@ -22,8 +22,8 @@ pub trait KreoHub1 {
     /// Applies the lighting preset and saves mode Lighting.
     fn set_lighting(&self, index: u32) -> Result<(), KreoHubError>;
 
-    /// Applies and saves mode Music. -1 keeps the current Hub effect.
-    fn set_music(&self, index: i32, gain: u32, smoothness: u32) -> Result<(), KreoHubError>;
+    /// Applies and saves mode Music. The keyboard plays its stored music effect.
+    fn set_music(&self, gain: u32, smoothness: u32) -> Result<(), KreoHubError>;
 
     /// Saves mode Hub and shows the Hub on the section page.
     fn open_editor(&self, section: &str) -> Result<(), KreoHubError>;

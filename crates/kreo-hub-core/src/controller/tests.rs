@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use super::*;
 use crate::fake::{Call, FakeCapture, FakeClock, FakeHub, Shared, World};
+use crate::preset::MusicPreset;
 
 mod apply;
 mod supervise;

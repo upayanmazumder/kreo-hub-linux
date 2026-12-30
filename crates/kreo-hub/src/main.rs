@@ -76,18 +76,9 @@ fn run(command: Command) -> anyhow::Result<ExitCode> {
             );
         }
         Command::Lighting { preset } => bus::run(bus::Call::Lighting(preset), &mut stdout)?,
-        Command::Music {
-            effect,
-            gain,
-            smoothness,
-        } => bus::run(
-            bus::Call::Music {
-                effect,
-                gain,
-                smoothness,
-            },
-            &mut stdout,
-        )?,
+        Command::Music { gain, smoothness } => {
+            bus::run(bus::Call::Music { gain, smoothness }, &mut stdout)?;
+        }
         Command::Open { section } => bus::run(bus::Call::Open(section), &mut stdout)?,
         Command::Show => bus::run(bus::Call::Show, &mut stdout)?,
         Command::Status => bus::run(bus::Call::Status, &mut stdout)?,

@@ -8,7 +8,9 @@
 - Menu items:
   - `Show Kreo KB Hub`
   - `Lighting ▸` with 17 radio items, one per lighting preset
-  - `Music ▸` with 10 radio items plus `Current Hub effect`
+  - `Music ▸` with 2 items:
+    - `Use music lighting` calls `SetMusic` with the saved gain and smoothness.
+    - `Change music effect in the Hub` runs `OpenEditor("audio")`.
   - `Editors ▸` with 5 items: Device, Keys, Lighting, Audio, Macros
   - `Settings…` spawns `kreo-hub-settings`
   - `Quit` exits 0, so `Restart=on-failure` does not restart the service
@@ -20,7 +22,7 @@
 `kreo-hub-settings` is one libadwaita window. It uses relm4 0.11 with the `libadwaita` and `gnome_46` features. It talks to the daemon through the D-Bus proxy only.
 
 - Group "Keyboard lighting": a preset combo and an Apply button.
-- Group "Music lighting": an effect combo with `Current Hub effect` first, a gain spin from 0.5 to 2.0 with step 0.1, a smoothness spin from 1 to 12, and an Apply button.
+- Group "Music lighting": the name of the stored music effect, a "Change music effect in the Hub" button that runs `OpenEditor("audio")`, a gain spin from 0.5 to 2.0 with step 0.1, a smoothness spin from 1 to 12, and an Apply button. It has no effect combo. The effect name shows `None` when the saved `audio` is -1.
 - Group "Hub editors": 5 buttons for the editor sections.
 - A status line shows `State` and the last error.
 - The window refreshes on `SettingsChanged`, not on a timer.

@@ -15,9 +15,7 @@ use std::time::Duration;
 
 use assert_cmd::Command;
 use assert_cmd::cargo::cargo_bin_cmd;
-use kreo_hub_core::{
-    Gain, HubError, LightingPreset, Mode, MusicPreset, Section, Settings, Smoothness,
-};
+use kreo_hub_core::{Gain, HubError, LightingPreset, Mode, Section, Settings, Smoothness};
 use kreo_hub_ipc::{BUS_NAME, DaemonState, KreoHubError, KreoHubService, serve};
 use tokio::sync::oneshot;
 use zbus::Connection;
@@ -92,19 +90,10 @@ impl KreoHubService for Fake {
         })
     }
 
-    async fn set_music(
-        &self,
-        preset: Option<MusicPreset>,
-        gain: Gain,
-        smoothness: Smoothness,
-    ) -> Result<(), KreoHubError> {
-        let effect = preset.map_or("current".to_owned(), |p| p.to_string());
-        let call = format!("set_music {effect} {} {}", gain.tenths(), smoothness.get());
+    async fn set_music(&self, gain: Gain, smoothness: Smoothness) -> Result<(), KreoHubError> {
+        let call = format!("set_music {} {}", gain.tenths(), smoothness.get());
         self.run(call, |s| {
             s.mode = Mode::Music;
-            if preset.is_some() {
-                s.music = preset;
-            }
             s.gain = gain;
             s.smoothness = smoothness;
         })
@@ -232,40 +221,23 @@ fn music_keeps_omitted_values() {
     let Some(_bus) = take_bus() else { return };
     let daemon = TestDaemon::start();
 
-    // The defaults have no saved effect, so the CLI sends -1.
     kreo_hub().arg("music").assert().success();
-    kreo_hub()
-        .args(["music", "--effect", "dazzling"])
-        .assert()
-        .success();
     kreo_hub()
         .args(["music", "--gain", "1.2", "--smoothness", "3"])
         .assert()
         .success();
+    kreo_hub().args(["music", "--gain", "2"]).assert().success();
     kreo_hub()
-        .args(["music", "--effect", "current", "--gain", "2"])
-        .assert()
-        .success();
-    kreo_hub()
-        .args([
-            "music",
-            "--effect",
-            "9",
-            "--gain",
-            "0.5",
-            "--smoothness",
-            "12",
-        ])
+        .args(["music", "--gain", "0.5", "--smoothness", "12"])
         .assert()
         .success();
     assert_eq!(
         daemon.fake.calls(),
         [
-            "set_music current 19 8",
-            "set_music dazzling 19 8",
-            "set_music dazzling 12 3",
-            "set_music current 20 3",
-            "set_music raining-silk 5 12",
+            "set_music 19 8",
+            "set_music 12 3",
+            "set_music 20 3",
+            "set_music 5 12",
         ]
     );
 }
@@ -295,15 +267,7 @@ fn daemon_errors_print_their_message() {
         .fake
         .fail_next(KreoHubError::invalid_argument("Gain 21 is out of range."));
     kreo_hub()
-        .args([
-            "music",
-            "--effect",
-            "current",
-            "--gain",
-            "2.0",
-            "--smoothness",
-            "8",
-        ])
+        .args(["music", "--gain", "2.0", "--smoothness", "8"])
         .assert()
         .code(2)
         .stderr("Gain 21 is out of range.\n");
