@@ -1,0 +1,178 @@
+//! Follow rules, misses, disconnects and start through the controller.
+
+use std::time::Duration;
+
+use super::*;
+
+#[test]
+fn rule1_capture_in_lighting_mode_follows_to_music() {
+    let mut rig = Rig::connected(saved(Mode::Lighting, 0, 1), |world| {
+        hub_read(world, 0, 1);
+    });
+    rig.world().capture = true;
+    assert_eq!(rig.tick(), changed(Mode::Music, 0, 1));
+    assert_eq!(rig.controller.settings(), &saved(Mode::Music, 0, 1));
+}
+
+#[test]
+fn rule2_capture_off_with_a_settled_sink_follows_to_hub() {
+    let mut rig = Rig::connected(saved(Mode::Music, 0, 1), |world| {
+        hub_read(world, 0, 1);
+        world.capture = true;
+    });
+    rig.clock.advance(Duration::from_secs(13));
+    rig.world().capture = false;
+    assert_eq!(rig.tick(), changed(Mode::Hub, 0, 1));
+    assert!(!rig.actions().contains(&Call::Status));
+}
+
+#[test]
+fn rule2_waits_after_a_sink_change() {
+    let mut rig = Rig::connected(saved(Mode::Music, 0, 1), |world| {
+        hub_read(world, 0, 1);
+        world.capture = true;
+    });
+    rig.clock.advance(Duration::from_secs(13));
+    rig.world().sink = Some("headphones".to_owned());
+    rig.world().capture = false;
+    assert_eq!(rig.tick(), []);
+    assert_eq!(rig.controller.settings().mode, Mode::Music);
+    assert_eq!(rig.actions(), [Call::Status]);
+}
+
+#[test]
+fn rule3_music_change_in_the_hub_follows() {
+    let mut rig = Rig::connected(saved(Mode::Music, 0, 1), |world| {
+        hub_read(world, 0, 1);
+        world.capture = true;
+    });
+    rig.world().read.music = 4;
+    assert_eq!(rig.tick(), changed(Mode::Music, 4, 1));
+}
+
+#[test]
+fn rule4_lighting_change_in_the_hub_follows_to_lighting() {
+    let mut rig = Rig::connected(saved(Mode::Hub, 0, 1), |world| {
+        hub_read(world, 0, 1);
+    });
+    rig.world().read.lighting = 5;
+    assert_eq!(rig.tick(), changed(Mode::Lighting, 0, 5));
+}
+
+#[test]
+fn no_change_in_the_hub_follows_nothing() {
+    let mut rig = Rig::connected(saved(Mode::Lighting, 0, 1), |world| {
+        hub_read(world, 0, 1);
+    });
+    assert_eq!(rig.tick(), []);
+    assert_eq!(rig.tick(), []);
+}
+
+#[test]
+fn failed_read_keeps_the_previous_observation() {
+    let mut rig = Rig::connected(saved(Mode::Lighting, 0, 1), |world| {
+        hub_read(world, 0, 1);
+    });
+    {
+        let mut world = rig.world();
+        world.read.lighting = 5;
+        world
+            .failing
+            .push((Call::Read, HubError::Failed("read failed".to_owned())));
+    }
+    rig.controller.command(Command::ShowHub).unwrap();
+    rig.world().failing.clear();
+    assert_eq!(rig.tick(), changed(Mode::Lighting, 0, 5));
+}
+
+#[test]
+fn three_misses_restart_the_hub() {
+    let mut rig = Rig::connected(saved(Mode::Music, 0, 1), |world| {
+        hub_read(world, 0, 1);
+    });
+    rig.world().capture = false;
+    assert_eq!(rig.tick(), []);
+    assert_eq!(rig.tick(), []);
+    assert_eq!(rig.tick(), [Event::RestartNeeded]);
+    assert_eq!(rig.actions(), [Call::Status, Call::Status, Call::Status]);
+}
+
+#[test]
+fn capture_resets_the_misses() {
+    let mut rig = Rig::connected(saved(Mode::Music, 0, 1), |world| {
+        hub_read(world, 0, 1);
+    });
+    rig.world().capture = false;
+    assert_eq!(rig.tick(), []);
+    assert_eq!(rig.tick(), []);
+    rig.world().capture = true;
+    assert_eq!(rig.tick(), []);
+    rig.world().capture = false;
+    assert_eq!(rig.tick(), []);
+    assert_eq!(rig.tick(), []);
+    assert_eq!(rig.tick(), [Event::RestartNeeded]);
+}
+
+#[test]
+fn disconnect_path() {
+    let mut rig = Rig::connected(saved(Mode::Music, 0, 1), |world| {
+        hub_read(world, 0, 1);
+    });
+    {
+        let mut world = rig.world();
+        world.capture = false;
+        world.status = HubStatus::Disconnected;
+    }
+    assert_eq!(rig.tick(), [Event::StateChanged(State::WaitingForDevice)]);
+    assert!(!rig.controller.connected());
+    rig.world().calls.clear();
+    assert_eq!(rig.tick(), []);
+    assert_eq!(rig.world().calls, []);
+
+    rig.world().status = HubStatus::Ready;
+    assert_eq!(
+        rig.controller.device_connected(),
+        [Event::StateChanged(State::Ready)]
+    );
+    assert!(rig.controller.connected());
+    assert_eq!(
+        rig.actions(),
+        [Call::PresetMusic(0), Call::Tune(19, 8), Call::ToggleAudio]
+    );
+    assert!(rig.world().capture);
+}
+
+#[test]
+fn start_without_a_keyboard_waits_for_the_device() {
+    let mut rig = Rig::new(saved(Mode::Lighting, 0, 1), |world| {
+        world.failing.push((Call::Tray, HubError::NoDevice));
+    });
+    assert_eq!(
+        rig.controller.start(),
+        [Event::StateChanged(State::WaitingForDevice)]
+    );
+    assert!(!rig.controller.connected());
+    assert_eq!(rig.actions(), [Call::Tray]);
+}
+
+#[test]
+fn start_applies_the_saved_mode() {
+    let mut rig = Rig::new(saved(Mode::Lighting, 0, 1), |_| {});
+    assert_eq!(rig.controller.start(), [Event::StateChanged(State::Ready)]);
+    assert!(rig.controller.connected());
+    assert_eq!(rig.actions(), [Call::Tray, Call::PresetLighting(1)]);
+}
+
+#[test]
+fn start_in_hub_mode_applies_nothing() {
+    let mut rig = Rig::new(saved(Mode::Hub, 0, 1), |_| {});
+    assert_eq!(rig.controller.start(), [Event::StateChanged(State::Ready)]);
+    assert_eq!(rig.actions(), [Call::Tray]);
+}
+
+#[test]
+fn state_strings_match_dbus() {
+    assert_eq!(State::Starting.as_str(), "starting");
+    assert_eq!(State::WaitingForDevice.as_str(), "waiting-for-device");
+    assert_eq!(State::Ready.to_string(), "ready");
+}
