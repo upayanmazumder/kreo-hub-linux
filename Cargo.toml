@@ -3,8 +3,10 @@ members = [
   "crates/kreo-hub",
   "crates/kreo-hub-core",
   "crates/kreo-hub-ipc",
+  "crates/kreo-hub-settings",
   "crates/kreo-hub-wine",
   "crates/kreo-hubd",
+  "xtask",
 ]
 resolver = "3"
 

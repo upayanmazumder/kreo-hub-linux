@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Kreo KB Hub Settings
+GenericName=Keyboard Lighting
+Comment=Set the keyboard and music lighting of Kreo KB Hub
+Exec=kreo-hub-settings
+Icon=dev.upayan.KreoHub
+Terminal=false
+StartupNotify=true
+Categories=Settings;HardwareSettings;
+Keywords=keyboard;lighting;RGB;music;Kreo;Swarm;

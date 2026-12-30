@@ -7,6 +7,7 @@ mod message;
 mod notify;
 mod preflight;
 mod supervisor;
+mod tray;
 
 use std::process::ExitCode;
 use std::sync::{Arc, mpsc};
@@ -20,8 +21,9 @@ use kreo_hub_wine::{
 use tokio::signal::unix::{Signal, SignalKind, signal};
 
 use crate::bus::{Bus, DaemonService, Shared};
-use crate::message::CHANNEL_SIZE;
+use crate::message::{CHANNEL_SIZE, Commands};
 use crate::supervisor::{Channel, HubChild, Launch, Supervisor, SystemClock};
+use crate::tray::{KreoTray, Quit};
 
 /// The exit code when the Hub is not installed. The unit sets `RestartPreventExitStatus=78`.
 const NOT_INSTALLED: u8 = 78;
@@ -75,11 +77,16 @@ fn run() -> anyhow::Result<u8> {
         .build()
         .context("Kreo could not start its async runtime")?;
     let (sender, receiver) = mpsc::sync_channel(CHANNEL_SIZE);
-    let service = DaemonService::new(sender.clone(), Arc::new(Shared::new(settings.clone())));
-    let (bus, signals) = runtime.block_on(connect(service))?;
+    let commands = Commands::new(sender.clone());
+    let service = DaemonService::new(commands.clone(), Arc::new(Shared::new(settings.clone())));
+    let (mut bus, signals) = runtime.block_on(connect(service))?;
 
     let hub = HubChild::new(launch_hub(&wine, &paths)?);
     runtime.spawn(signals.stop(hub.clone()));
+    let tray = KreoTray::new(settings.clone(), commands, quit(hub.clone()));
+    if let Some(tray) = runtime.block_on(tray::spawn(tray)) {
+        bus.attach_tray(tray);
+    }
     let launch: Launch = Box::new(move || launch_hub(&wine, &paths));
 
     let controller = Controller::new(helper.clone(), capture, SystemClock, settings);
@@ -112,6 +119,16 @@ async fn connect(service: DaemonService) -> anyhow::Result<(Bus, Signals)> {
         .await
         .context("Kreo could not own dev.upayan.KreoHub1 on the session bus")?;
     Ok((bus, signals))
+}
+
+/// The tray Quit item. It stops the Hub like a stop signal and exits 0, so
+/// `Restart=on-failure` does not start the daemon again.
+fn quit(hub: HubChild) -> Quit {
+    Box::new(move || {
+        tracing::info!("Kreo is stopping Kreo KB Hub.");
+        hub.stop();
+        std::process::exit(0);
+    })
 }
 
 /// Logs a Hub version other than 2.0.0. The daemon still runs it.

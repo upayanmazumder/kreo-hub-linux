@@ -13,6 +13,7 @@ anyhow = "1.0"
 kreo-hub-core = { path = "../kreo-hub-core" }
 kreo-hub-ipc = { path = "../kreo-hub-ipc" }
 kreo-hub-wine = { path = "../kreo-hub-wine" }
+ksni = "0.4"
 sd-notify = "0.5"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "sync"] }
 tracing.workspace = true
