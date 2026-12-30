@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>dev.upayan.KreoHub</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Kreo KB Hub on Linux</name>
+  <summary>Run Kreo KB Hub under Wine with a tray and a settings app</summary>
+  <description>
+    <p>kreo-hub-linux installs the official Kreo KB Hub under Wine and keeps its window hidden. It adds a tray, a command line and a settings app.</p>
+    <p>It keeps music lighting working when the playback output changes or the keyboard sleeps. The supported keyboard is the Kreo Swarm 75.</p>
+    <p>This project is not affiliated with or endorsed by Kreo Tech. It never ships Kreo software. The setup command downloads the official installer from Kreo.</p>
+  </description>
+  <launchable type="desktop-id">dev.upayan.KreoHub.desktop</launchable>
+  <url type="homepage">https://github.com/upayanmazumder/kreo-hub-linux</url>
+  <url type="bugtracker">https://github.com/upayanmazumder/kreo-hub-linux/issues</url>
+  <url type="vcs-browser">https://github.com/upayanmazumder/kreo-hub-linux</url>
+  <developer id="dev.upayan">
+    <name>Upayan Mazumder</name>
+  </developer>
+  <provides>
+    <binary>kreo-hub</binary>
+    <binary>kreo-hubd</binary>
+    <binary>kreo-hub-settings</binary>
+  </provides>
+  <content_rating type="oars-1.1"/>
+</component>
