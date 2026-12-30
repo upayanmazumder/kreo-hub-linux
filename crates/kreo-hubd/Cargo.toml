@@ -1,0 +1,32 @@
+[package]
+name = "kreo-hubd"
+description = "The kreo-hub-linux daemon: Hub supervisor, controller thread and D-Bus service"
+publish = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+anyhow = "1.0"
+kreo-hub-core = { path = "../kreo-hub-core" }
+kreo-hub-ipc = { path = "../kreo-hub-ipc" }
+kreo-hub-wine = { path = "../kreo-hub-wine" }
+sd-notify = "0.5"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "sync"] }
+tracing.workspace = true
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std"] }
+zbus = { version = "6.8", default-features = false, features = ["tokio"] }
+
+[dev-dependencies]
+futures-util = { version = "0.3", default-features = false }
+kreo-hub-core = { path = "../kreo-hub-core" }
+kreo-hub-ipc = { path = "../kreo-hub-ipc" }
+rstest.workspace = true
+tempfile.workspace = true
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
+zbus = { version = "6.8", default-features = false, features = ["tokio"] }
+
+[lints]
+workspace = true
