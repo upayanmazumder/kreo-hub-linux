@@ -9,7 +9,7 @@
       forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
       version = (builtins.fromTOML (builtins.readFile ./Cargo.toml)).workspace.package.version;
       # The programs run these tools at run time.
-      runtimeTools = pkgs: with pkgs; [ wineWowPackages.stable pulseaudio curl ];
+      runtimeTools = pkgs: with pkgs; [ wineWow64Packages.stable pulseaudio curl ];
       mingwCC = pkgs: pkgs.pkgsCross.mingwW64.buildPackages.gcc;
     in
     {
