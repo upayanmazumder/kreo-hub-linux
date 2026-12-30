@@ -1,0 +1,62 @@
+name: Device report
+description: Report how kreo-hub-linux works with your Kreo keyboard.
+title: "Device report: "
+labels: ["device-report"]
+body:
+  - type: input
+    id: model
+    attributes:
+      label: Keyboard model
+      description: For example Kreo Swarm 75, Hive 75 or Hive 98.
+    validations:
+      required: true
+  - type: dropdown
+    id: connection
+    attributes:
+      label: Connection
+      options:
+        - 2.4 GHz receiver
+        - USB cable
+    validations:
+      required: true
+  - type: input
+    id: lsusb
+    attributes:
+      label: lsusb line
+      description: Paste the lsusb line of the keyboard or the receiver.
+    validations:
+      required: true
+  - type: input
+    id: hub
+    attributes:
+      label: Hub version
+      description: The Ver value in Cfg.ini, or the version that the Hub shows.
+    validations:
+      required: true
+  - type: input
+    id: distro
+    attributes:
+      label: Distribution
+    validations:
+      required: true
+  - type: input
+    id: wine
+    attributes:
+      label: Wine version
+      description: The output of wine --version.
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: kreo-hub doctor output
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What works and what does not
+      description: Name the lighting, music and editor features that you tested.
+    validations:
+      required: true
