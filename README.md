@@ -7,6 +7,11 @@ Supported keyboard: Kreo Swarm 75. The Hive 75 and Hive 98 are untested. Reports
 
 This project is in development. The full install guide comes with version 0.1.0.
 
+## Tray
+
+`kreo-hubd` shows a tray icon. Use it to show the Hub, pick a lighting preset, start music lighting and open a Hub editor.
+If you run `xembedsniproxy`, you also see the XEmbed tray icon of the Hub.
+
 Kreo is a trademark of Kreo Tech. This project is not affiliated with or endorsed by Kreo Tech. It never ships Kreo software. `kreo-hub setup` downloads the official installer from Kreo.
 
 ## License
