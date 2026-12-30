@@ -1,0 +1,8 @@
+post_install() {
+  echo 'Install Kreo KB Hub under Wine with: kreo-hub setup'
+  echo 'Then start the service with: systemctl --user enable --now kreo-hub.service'
+}
+
+post_upgrade() {
+  echo 'Restart the service with: systemctl --user restart kreo-hub.service'
+}

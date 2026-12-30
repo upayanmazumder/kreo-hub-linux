@@ -1,0 +1,27 @@
+# Built by packaging/build-packages.sh. The script sets NFPM_VERSION.
+name: kreo-hub-linux
+arch: amd64
+version: ${NFPM_VERSION}
+maintainer: Upayan Mazumder <noreply@users.noreply.github.com>
+description: Run Kreo KB Hub under Wine with a tray, a CLI and a settings app.
+homepage: https://github.com/upayanmazumder/kreo-hub-linux
+license: MIT
+contents:
+  - src: stage/usr
+    dst: /usr
+    type: tree
+overrides:
+  deb:
+    depends:
+      - wine
+      - pulseaudio-utils
+      - libgtk-4-1
+      - libadwaita-1-0
+      - curl
+  rpm:
+    depends:
+      - wine
+      - pulseaudio-utils
+      - gtk4
+      - libadwaita
+      - curl

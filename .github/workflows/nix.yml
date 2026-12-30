@@ -1,0 +1,41 @@
+name: Nix
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nix-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  nix:
+    name: nix
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+        with:
+          extra_nix_config: experimental-features = nix-command flakes
+      - run: nix build --print-build-logs
+      - name: Check the package
+        run: |
+          result/bin/kreo-hub --version
+          test -f result/lib/kreo-hub-linux/kreo-hub-helper.exe
+          test -f result/lib/udev/rules.d/70-kreo-hub-linux.rules
+          test -f result/share/pipewire/pipewire-pulse.conf.d/60-kreo-hub-linux.conf
+          test -f result/lib/systemd/user/kreo-hub.service
+          grep -q "^ExecStart=/nix/store/.*/bin/kreo-hubd$" result/lib/systemd/user/kreo-hub.service
+          grep -q "wine" result/bin/kreo-hubd
+          if grep -aqi mcfgthread result/lib/kreo-hub-linux/kreo-hub-helper.exe; then
+            echo "The helper imports the mcfgthread DLL, which Wine prefixes do not have."
+            exit 1
+          fi
+      - name: Check the dev shell
+        run: nix develop --command bash -c 'for tool in cargo wine pactl x86_64-w64-mingw32-gcc; do command -v "$tool" || exit 1; done'
