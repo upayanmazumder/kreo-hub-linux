@@ -1,5 +1,6 @@
 [workspace]
 members = [
+  "crates/kreo-hub",
   "crates/kreo-hub-core",
   "crates/kreo-hub-ipc",
   "crates/kreo-hub-wine",
