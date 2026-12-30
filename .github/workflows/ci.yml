@@ -77,11 +77,16 @@ jobs:
           helper=target/helper/kreo-hub-helper.exe
 
           set +e
-          "$wine" "$helper"
+          "$wine" "$helper" 2> "$RUNNER_TEMP/invalid.err"
           code=$?
           set -e
+          cat "$RUNNER_TEMP/invalid.err"
           if [ "$code" -ne 2 ]; then
             echo "The helper without arguments exited $code. Expected 2."
+            exit 1
+          fi
+          if ! grep -qF 'kreo-hub-helper: invalid command or argument.' "$RUNNER_TEMP/invalid.err"; then
+            echo "The helper without arguments did not print the invalid-argument message."
             exit 1
           fi
 
