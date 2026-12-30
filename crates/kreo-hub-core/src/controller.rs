@@ -24,6 +24,8 @@ const RESPAWN_WAIT: Duration = Duration::from_secs(1);
 const RECOVER_CAPTURE: &str = "Kreo KB Hub lost playback capture. Starting it again.";
 /// The log line when the Hub loses playback capture and the Music apply fails.
 const LOST_CAPTURE: &str = "Kreo KB Hub lost playback capture. Restarting the Hub.";
+/// The start of the log line when the Hub capture moves to the new default sink.
+const MOVED_CAPTURE: &str = "Kreo KB Hub playback capture moved to";
 /// The log line when the Hub exits and the daemon did not ask for it.
 const HUB_CLOSED: &str = "Kreo KB Hub closed. Restarting it.";
 
@@ -184,6 +186,9 @@ impl<H: Hub, C: Capture, K: Clock> Controller<H, C, K> {
         let mut events = Vec::new();
         let capture = self.capture.present();
         if let Some(cur) = self.observe(capture) {
+            if capture {
+                self.follow_sink(&cur);
+            }
             if let Some(next) = follow(self.prev.as_ref(), &cur, &self.settings, self.clock.now()) {
                 tracing::info!("Kreo settings followed the Hub: {}.", next.mode);
                 self.settings = next.clone();
@@ -208,6 +213,26 @@ impl<H: Hub, C: Capture, K: Clock> Controller<H, C, K> {
             self.misses = 0;
         }
         events
+    }
+
+    /// Moves the Hub capture to the new default sink after the default sink changed.
+    ///
+    /// The Hub pins its capture stream to one sink, so WirePlumber does not move it. A failed
+    /// move only logs.
+    fn follow_sink(&mut self, cur: &Observation) {
+        let Some(prev) = &self.prev else {
+            return;
+        };
+        let Some(sink) = cur.sink.as_deref() else {
+            return;
+        };
+        if prev.sink.as_deref() == Some(sink) {
+            return;
+        }
+        match self.capture.move_to(sink) {
+            Ok(()) => tracing::info!("{MOVED_CAPTURE} {sink}."),
+            Err(error) => tracing::warn!("{error}"),
+        }
     }
 
     /// Runs the Music apply after capture stopped in music mode, for example after a PipeWire

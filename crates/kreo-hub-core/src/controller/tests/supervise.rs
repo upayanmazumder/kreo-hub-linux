@@ -3,6 +3,7 @@
 use std::time::Duration;
 
 use super::*;
+use crate::hub::CaptureError;
 
 #[test]
 fn rule1_capture_in_lighting_mode_follows_to_music() {
@@ -167,6 +168,58 @@ fn capture_resets_the_misses() {
     assert_eq!(rig.tick(), []);
     assert_eq!(rig.tick(), []);
     assert_eq!(rig.tick(), [Event::RestartNeeded]);
+}
+
+#[test]
+fn sink_change_with_capture_moves_capture_once() {
+    let mut rig = Rig::connected(saved(Mode::Music, 0, 1), |world| {
+        hub_read(world, 0, 1);
+        world.capture = true;
+    });
+    assert_eq!(rig.tick(), []);
+    rig.world().sink = Some("headphones".to_owned());
+    assert_eq!(rig.tick(), []);
+    assert_eq!(rig.tick(), []);
+    assert_eq!(rig.world().moves, ["headphones"]);
+    assert_eq!(rig.actions(), []);
+}
+
+#[test]
+fn sink_change_without_capture_moves_nothing() {
+    let mut rig = Rig::connected(saved(Mode::Lighting, 0, 1), |world| {
+        hub_read(world, 0, 1);
+    });
+    rig.world().sink = Some("headphones".to_owned());
+    assert_eq!(rig.tick(), []);
+    assert_eq!(rig.world().moves, Vec::<String>::new());
+}
+
+#[test]
+fn missing_sink_moves_nothing() {
+    let mut rig = Rig::connected(saved(Mode::Music, 0, 1), |world| {
+        hub_read(world, 0, 1);
+        world.capture = true;
+    });
+    rig.world().sink = None;
+    assert_eq!(rig.tick(), []);
+    rig.world().sink = Some("speakers".to_owned());
+    assert_eq!(rig.tick(), []);
+    assert_eq!(rig.world().moves, Vec::<String>::new());
+}
+
+#[test]
+fn failed_move_only_logs() {
+    let mut rig = Rig::connected(saved(Mode::Music, 0, 1), |world| {
+        hub_read(world, 0, 1);
+        world.capture = true;
+        world.move_error = Some(CaptureError("pactl failed".to_owned()));
+    });
+    rig.world().sink = Some("headphones".to_owned());
+    assert_eq!(rig.tick(), []);
+    assert_eq!(rig.tick(), []);
+    assert_eq!(rig.world().moves, ["headphones"]);
+    assert_eq!(rig.controller.settings(), &saved(Mode::Music, 0, 1));
+    assert_eq!(rig.actions(), []);
 }
 
 #[test]

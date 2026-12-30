@@ -105,6 +105,7 @@ fn display_number(display: &str) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use kreo_hub_core::CaptureError;
     use rstest::rstest;
     use std::os::unix::fs::PermissionsExt;
 
@@ -121,6 +122,10 @@ mod tests {
 
         fn default_sink(&mut self) -> Option<String> {
             self.0.clone()
+        }
+
+        fn move_to(&mut self, _sink: &str) -> Result<(), CaptureError> {
+            Ok(())
         }
     }
 

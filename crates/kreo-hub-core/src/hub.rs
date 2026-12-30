@@ -119,7 +119,14 @@ pub trait Capture {
     fn client(&mut self) -> bool;
     /// The name of the default sink, or None when `pactl` fails.
     fn default_sink(&mut self) -> Option<String>;
+    /// Moves the Hub capture to the monitor of `sink`.
+    fn move_to(&mut self, sink: &str) -> Result<(), CaptureError>;
 }
+
+/// A failed capture move. The text says what failed.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{0}")]
+pub struct CaptureError(pub String);
 
 /// A clock that tests can fake. A fake clock advances on `sleep` and never blocks.
 pub trait Clock {
