@@ -1,0 +1,4 @@
+#!/bin/sh
+# Replaces pactl in the capture tests. Every call fails.
+echo '[]'
+exit 1

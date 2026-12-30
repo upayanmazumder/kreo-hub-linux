@@ -1,0 +1,100 @@
+[
+  {
+    "index": 81,
+    "driver": "PipeWire",
+    "owner_module": "4294967295",
+    "client": "91",
+    "source": 63,
+    "sample_specification": "float32le 2ch 48000Hz",
+    "channel_map": "front-left,front-right",
+    "format": "pcm, format.sample_format = \"\\\"float32le\\\"\"  format.rate = \"48000\"  format.channels = \"2\"  format.channel_map = \"\\\"front-left,front-right\\\"\"",
+    "corked": false,
+    "mute": false,
+    "volume": {
+      "front-left": {
+        "value": 65536,
+        "value_percent": "100%",
+        "db": "0.00 dB"
+      },
+      "front-right": {
+        "value": 65536,
+        "value_percent": "100%",
+        "db": "0.00 dB"
+      }
+    },
+    "balance": 0,
+    "buffer_latency": 0,
+    "source_latency": 0,
+    "resample_method": "PipeWire",
+    "properties": {
+      "client.api": "pipewire-pulse",
+      "application.name": "Firefox",
+      "application.process.binary": "firefox",
+      "media.name": "AudioCallbackDriver",
+      "media.class": "Stream/Input/Audio",
+      "node.name": "Firefox",
+      "stream.capture.sink": "true",
+      "object.serial": "2290"
+    }
+  },
+  {
+    "index": 104,
+    "driver": "PipeWire",
+    "owner_module": "4294967295",
+    "client": "91",
+    "source": 62,
+    "sample_specification": "float32le 2ch 48000Hz",
+    "channel_map": "front-left,front-right",
+    "format": "pcm, format.sample_format = \"\\\"float32le\\\"\"  format.rate = \"48000\"  format.channels = \"2\"  format.channel_map = \"\\\"front-left,front-right\\\"\"",
+    "corked": false,
+    "mute": false,
+    "volume": {
+      "front-left": {
+        "value": 65536,
+        "value_percent": "100%",
+        "db": "0.00 dB"
+      },
+      "front-right": {
+        "value": 65536,
+        "value_percent": "100%",
+        "db": "0.00 dB"
+      }
+    },
+    "balance": 0,
+    "buffer_latency": 0,
+    "source_latency": 0,
+    "resample_method": "PipeWire",
+    "properties": {
+      "client.api": "pipewire-pulse",
+      "pulse.server.type": "unix",
+      "application.name": "OemDrv.exe",
+      "application.process.id": "48211",
+      "application.process.user": "user",
+      "application.process.host": "host",
+      "application.process.binary": "wine-preloader",
+      "application.language": "en_US.UTF-8",
+      "window.x11.display": ":0",
+      "application.process.machine_id": "0123456789abcdef0123456789abcdef",
+      "media.name": "Recording",
+      "stream.capture.sink": "true",
+      "node.rate": "1/48000",
+      "node.latency": "1024/48000",
+      "stream.is-live": "true",
+      "node.name": "OemDrv.exe",
+      "node.autoconnect": "true",
+      "media.class": "Stream/Input/Audio",
+      "adapt.follower.spa-node": "",
+      "object.register": "false",
+      "factory.id": "6",
+      "clock.quantum-limit": "8192",
+      "node.loop.name": "data-loop.0",
+      "library.name": "audioconvert/libspa-audioconvert",
+      "client.id": "91",
+      "object.id": "104",
+      "object.serial": "2311",
+      "pulse.attr.maxlength": "4194304",
+      "pulse.attr.fragsize": "4096",
+      "module-stream-restore.id": "source-output-by-application-name:OemDrv.exe"
+    }
+  }
+]

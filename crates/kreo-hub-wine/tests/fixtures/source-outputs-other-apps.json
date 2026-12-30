@@ -1,0 +1,77 @@
+[
+  {
+    "index": 81,
+    "driver": "PipeWire",
+    "owner_module": "4294967295",
+    "client": "70",
+    "source": 62,
+    "sample_specification": "float32le 2ch 48000Hz",
+    "channel_map": "front-left,front-right",
+    "format": "pcm, format.sample_format = \"\\\"float32le\\\"\"  format.rate = \"48000\"  format.channels = \"2\"  format.channel_map = \"\\\"front-left,front-right\\\"\"",
+    "corked": false,
+    "mute": false,
+    "volume": {
+      "front-left": {
+        "value": 65536,
+        "value_percent": "100%",
+        "db": "0.00 dB"
+      },
+      "front-right": {
+        "value": 65536,
+        "value_percent": "100%",
+        "db": "0.00 dB"
+      }
+    },
+    "balance": 0,
+    "buffer_latency": 0,
+    "source_latency": 0,
+    "resample_method": "PipeWire",
+    "properties": {
+      "client.api": "pipewire-pulse",
+      "application.name": "Firefox",
+      "application.process.binary": "firefox",
+      "media.name": "AudioCallbackDriver",
+      "media.class": "Stream/Input/Audio",
+      "node.name": "Firefox",
+      "stream.capture.sink": "true",
+      "object.serial": "2290"
+    }
+  },
+  {
+    "index": 83,
+    "driver": "PipeWire",
+    "owner_module": "4294967295",
+    "client": "72",
+    "source": 63,
+    "sample_specification": "float32le 2ch 48000Hz",
+    "channel_map": "front-left,front-right",
+    "format": "pcm, format.sample_format = \"\\\"float32le\\\"\"  format.rate = \"48000\"  format.channels = \"2\"  format.channel_map = \"\\\"front-left,front-right\\\"\"",
+    "corked": false,
+    "mute": false,
+    "volume": {
+      "front-left": {
+        "value": 65536,
+        "value_percent": "100%",
+        "db": "0.00 dB"
+      },
+      "front-right": {
+        "value": 65536,
+        "value_percent": "100%",
+        "db": "0.00 dB"
+      }
+    },
+    "balance": 0,
+    "buffer_latency": 0,
+    "source_latency": 0,
+    "resample_method": "PipeWire",
+    "properties": {
+      "client.api": "pipewire-pulse",
+      "application.name": "OBS",
+      "application.process.binary": "obs",
+      "media.name": "Mic/Aux",
+      "media.class": "Stream/Input/Audio",
+      "node.name": "OBS",
+      "object.serial": "2301"
+    }
+  }
+]

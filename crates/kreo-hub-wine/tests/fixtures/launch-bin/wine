@@ -1,0 +1,3 @@
+#!/bin/sh
+# Replaces wine in the launch test. It records the cwd, the arguments and the Wine environment.
+printf '%s\n' "$(pwd)" "$*" "$WINEPREFIX" "$WINEDEBUG" "$WINEDLLOVERRIDES" > "$(dirname "$WINEPREFIX")/launch.log"
