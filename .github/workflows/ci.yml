@@ -38,8 +38,11 @@ jobs:
           persist-credentials: false
       - name: Install the toolchain
         run: rustup show
+      - name: Install D-Bus
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends dbus
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: cargo test --workspace --all-features --locked
+      - name: Run the tests on a private session bus
+        run: dbus-run-session --config-file=tests/dbus-session.conf -- cargo test --workspace --all-features --locked
 
   deny:
     name: deny
@@ -74,11 +77,16 @@ jobs:
           helper=target/helper/kreo-hub-helper.exe
 
           set +e
-          "$wine" "$helper"
+          "$wine" "$helper" 2> "$RUNNER_TEMP/invalid.err"
           code=$?
           set -e
+          cat "$RUNNER_TEMP/invalid.err"
           if [ "$code" -ne 2 ]; then
             echo "The helper without arguments exited $code. Expected 2."
+            exit 1
+          fi
+          if ! grep -qF 'kreo-hub-helper: invalid command or argument.' "$RUNNER_TEMP/invalid.err"; then
+            echo "The helper without arguments did not print the invalid-argument message."
             exit 1
           fi
 

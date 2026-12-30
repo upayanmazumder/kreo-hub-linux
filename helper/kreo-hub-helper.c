@@ -240,7 +240,7 @@ int main(int argc, char **argv)
     BOOL tuning = !strcmp(command, "tune") &&
         gain >= 5 && gain <= 20 && smoothness >= 1 && smoothness <= 12;
     if (!tray && !toggle && !open && !preset && !tuning && !status && !show && !wait_device && !read) {
-        fputs("Invalid Kreo command or setting.\n", stderr);
+        fputs("kreo-hub-helper: invalid command or argument.\n", stderr);
         return 2;
     }
     if (wait_device) {
@@ -302,6 +302,6 @@ int main(int argc, char **argv)
         return 1;
     }
     if (tray && no_device) return 3;
-    fputs("Kreo KB Hub controls are unavailable. Check that the Hub and Swarm 75 are connected.\n", stderr);
+    fputs("Kreo KB Hub controls are unavailable. Check that the Hub runs and the Swarm 75 is connected.\n", stderr);
     return 1;
 }
