@@ -50,6 +50,8 @@ Item {
     property bool loaded: false
 
     property string errorText: ""
+    property string warningText: ""
+    property bool refreshPending: false
     readonly property bool busy: action.running
 
     function modeName(wire) {
@@ -69,8 +71,12 @@ Item {
     }
 
     function refresh() {
-        if (!reader.running)
-            reader.running = true
+        if (reader.running) {
+            refreshPending = true
+            return
+        }
+        reader.launching = true
+        reader.running = true
     }
 
     function run(args) {
@@ -79,6 +85,7 @@ Item {
         errorText = ""
         action.lastExit = 0
         action.command = [kreoHub].concat(args)
+        action.launching = true
         action.running = true
     }
 
@@ -107,13 +114,32 @@ Item {
     Process {
         id: reader
 
+        // True from the start request until the process starts or exits.
+        // Quickshell emits neither signal when the command is missing.
+        property bool launching: false
+
         command: [root.kreoHub, "get", "--json"]
         stdout: StdioCollector {
             onStreamFinished: root.applyState(this.text)
         }
+        stderr: StdioCollector {
+            onStreamFinished: root.warningText = this.text.trim()
+        }
+        onStarted: launching = false
+        onRunningChanged: {
+            if (!running && launching) {
+                launching = false
+                root.errorText = "Could not run " + root.kreoHub + ". Check that kreo-hub is on PATH."
+            }
+        }
         onExited: (exitCode, exitStatus) => {
+            launching = false
             if (exitCode !== 0)
                 root.errorText = "kreo-hub get failed. Check that kreo-hub is installed."
+            if (root.refreshPending) {
+                root.refreshPending = false
+                root.refresh()
+            }
         }
     }
 
@@ -121,6 +147,7 @@ Item {
         id: action
 
         property int lastExit: 0
+        property bool launching: false
 
         stderr: StdioCollector {
             id: actionErr
@@ -130,7 +157,15 @@ Item {
                     root.errorText = this.text.trim()
             }
         }
+        onStarted: launching = false
+        onRunningChanged: {
+            if (!running && launching) {
+                launching = false
+                root.errorText = "Could not run " + root.kreoHub + ". Check that kreo-hub is on PATH."
+            }
+        }
         onExited: (exitCode, exitStatus) => {
+            launching = false
             lastExit = exitCode
             if (exitCode !== 0) {
                 const message = actionErr.text.trim()
@@ -208,8 +243,10 @@ Item {
                     value: root.gain
                     editable: true
                     textFromValue: (value, locale) => (value / 10).toFixed(1)
-                    valueFromText: (text, locale) => Math.round(parseFloat(text) * 10)
+                    // The CLI takes a dot as the decimal mark. Accept a comma too.
+                    valueFromText: (text, locale) => Math.round(parseFloat(text.replace(",", ".")) * 10)
                     validator: DoubleValidator {
+                        locale: "C"
                         bottom: 0.5
                         top: 2.0
                         decimals: 1
@@ -267,6 +304,13 @@ Item {
                     }
                 }
             }
+        }
+
+        Label {
+            Layout.fillWidth: true
+            visible: root.warningText !== ""
+            text: root.warningText
+            wrapMode: Text.Wrap
         }
 
         Label {

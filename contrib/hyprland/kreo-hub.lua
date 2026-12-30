@@ -14,6 +14,8 @@ hl.window_rule({
 
 -- xembedsniproxy shows the XEmbed tray icon of the Hub as a small window.
 -- Keep that window out of sight and out of focus.
+-- The rule needs a proxy build that sets the xembedsniproxy window class.
+-- Some builds set no class. The rule does not match on those builds.
 hl.window_rule({
     name = "kreo-hub-hide-xembedsniproxy",
     match = { class = "^(xembedsniproxy)$" },
