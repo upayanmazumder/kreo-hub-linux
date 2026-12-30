@@ -1,14 +1,18 @@
-//! Presets, settings, the state file, observations, follow rules and the traits that the
-//! controller drives.
+//! Presets, settings, the state file, observations, follow rules, the traits that the
+//! controller drives and the controller.
 //!
 //! This crate does no I/O except the read and write of the state file.
 
+mod controller;
+#[cfg(test)]
+mod fake;
 mod follow;
 mod hub;
 mod preset;
 mod settings;
 mod state;
 
+pub use controller::{Command, Controller, ControllerError, Event, State};
 pub use follow::{Observation, SINK_SETTLE, follow};
 pub use hub::{Capture, Clock, Hub, HubError, HubRead, HubStatus, Section, SectionError};
 pub use preset::{LightingPreset, MusicPreset, PresetError};
