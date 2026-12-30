@@ -43,6 +43,8 @@ Exit 2 means an invalid command or argument for every command. The helper prints
 | `tune <5-20> <1-12>` | none | 0, 1 |
 | `toggle-audio` | none | 0, 1 |
 
+- `preset lighting <i>` selects the effect and saves it to the keyboard. The Hub shows a selected light effect as a preview only, so the helper then clicks the save button on the Light effect page. It exits 1 if the save button is missing.
+- `preset audio <i>` selects the effect only. The music page has no save button.
 - `show`, `status` and `read` print `Kreo KB Hub is not running.` on stderr when the Hub window is missing.
 - Other failures print the unavailable message on stderr.
 - `tray` and `show` retry 50 times at 200 ms. Other commands try once.

@@ -140,6 +140,19 @@ static int selected_effect(HWND root, DWORD_PTR count)
     return -1;
 }
 
+/* The Light effect page shows a selected effect as a preview only. The save
+ * button sends the effect to the keyboard. The music page has no save button. */
+static BOOL save_lighting(HWND root)
+{
+    HWND save = NULL;
+    /* The Hub can draw the save button after the tree selection returns. */
+    for (int attempt = 0; !save && attempt < 20; ++attempt) {
+        save = control(root, "Button", 1126, 501, 19, 19, 0);
+        if (!save) Sleep(50);
+    }
+    return button(save);
+}
+
 static BOOL select_preset(HWND root, int y, int index, DWORD_PTR expected_count)
 {
     if (!ensure_page(root, y, expected_count)) return FALSE;
@@ -156,8 +169,10 @@ static BOOL select_preset(HWND root, int y, int index, DWORD_PTR expected_count)
     for (int i = 0; i < index; ++i)
         if (!item || !send(tree, TVM_GETNEXTITEM, TVGN_NEXT, item, &item))
             return FALSE;
-    return item && send(tree, TVM_SELECTITEM, TVGN_CARET, item, NULL) &&
-        send(tree, TVM_GETNEXTITEM, TVGN_CARET, 0, &selected) && selected == item;
+    if (!item || !send(tree, TVM_SELECTITEM, TVGN_CARET, item, NULL) ||
+        !send(tree, TVM_GETNEXTITEM, TVGN_CARET, 0, &selected) || selected != item)
+        return FALSE;
+    return y != section_y("lighting") || save_lighting(root);
 }
 
 static BOOL toggle_audio(HWND root)
