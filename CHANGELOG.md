@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.1](https://github.com/upayanmazumder/kreo-hub-linux/compare/v0.1.0...v0.1.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* **core:** restored music lighting after a PipeWire restart ([#35](https://github.com/upayanmazumder/kreo-hub-linux/issues/35)) ([120b5ee](https://github.com/upayanmazumder/kreo-hub-linux/commit/120b5ee0591679ba69c6673b2467f65f9cc1e67b))
+* **wine:** moved music capture to the new default output ([#40](https://github.com/upayanmazumder/kreo-hub-linux/issues/40)) ([fc74cbf](https://github.com/upayanmazumder/kreo-hub-linux/commit/fc74cbf786449bee8ba449a14df6d104d3387915))
+
 ## 0.1.0 (2026-12-30)
 
 
