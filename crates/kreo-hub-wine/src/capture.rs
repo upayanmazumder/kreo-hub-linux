@@ -16,7 +16,7 @@ const PACTL_TIMEOUT: Duration = Duration::from_secs(2);
 
 const HUB_APPLICATION: &str = "OemDrv.exe";
 
-/// The `pactl` JSON is not a list of source outputs or clients.
+/// The `pactl` JSON is not a list of source outputs, sources or clients.
 #[derive(Debug, thiserror::Error)]
 #[error("The pactl {list} list is not valid JSON: {source}")]
 pub struct PactlError {
@@ -25,11 +25,13 @@ pub struct PactlError {
 }
 
 /// One entry of a `pactl -f json list` output. Source outputs and clients both carry
-/// `properties`.
+/// `properties`. Only source outputs carry `source`, the index of the captured source.
 #[derive(Deserialize)]
 struct Entry {
     #[serde(default)]
     index: Option<u32>,
+    #[serde(default)]
+    source: Option<u32>,
     #[serde(default)]
     properties: HashMap<String, serde_json::Value>,
 }
@@ -48,6 +50,19 @@ impl Entry {
     }
 }
 
+/// One entry of `pactl -f json list short sources` output.
+#[derive(Deserialize)]
+struct Source {
+    index: u32,
+    name: String,
+}
+
+/// A Hub capture stream and the index of the source that it captures.
+struct Stream {
+    index: u32,
+    source: Option<u32>,
+}
+
 fn entries(json: &str, list: &'static str) -> Result<Vec<Entry>, PactlError> {
     serde_json::from_str(json).map_err(|source| PactlError { list, source })
 }
@@ -61,15 +76,32 @@ pub fn capture_present(json: &str) -> Result<bool, PactlError> {
         .any(Entry::is_hub_capture))
 }
 
-/// The indexes of the Hub capture streams in `pactl -f json list source-outputs` output.
+/// The Hub capture streams in `pactl -f json list source-outputs` output.
 ///
 /// An entry without an index is skipped.
-fn capture_indexes(json: &str) -> Result<Vec<u32>, PactlError> {
+fn capture_streams(json: &str) -> Result<Vec<Stream>, PactlError> {
     Ok(entries(json, "source output")?
         .iter()
         .filter(|entry| entry.is_hub_capture())
-        .filter_map(|entry| entry.index)
+        .filter_map(|entry| {
+            Some(Stream {
+                index: entry.index?,
+                source: entry.source,
+            })
+        })
         .collect())
+}
+
+/// The index of the source `name` in `pactl -f json list short sources` output.
+fn source_index(json: &str, name: &str) -> Result<Option<u32>, PactlError> {
+    let sources: Vec<Source> = serde_json::from_str(json).map_err(|source| PactlError {
+        list: "source",
+        source,
+    })?;
+    Ok(sources
+        .iter()
+        .find(|source| source.name == name)
+        .map(|source| source.index))
 }
 
 /// Reports whether `pactl -f json list clients` output holds the Hub client.
@@ -153,20 +185,35 @@ impl Capture for PactlCapture {
         (!sink.is_empty()).then(|| sink.to_owned())
     }
 
-    /// Moves every Hub capture stream to `<sink>.monitor`. It tries every stream and returns
-    /// the first error.
-    fn move_to(&mut self, sink: &str) -> Result<(), CaptureError> {
+    /// Moves each Hub capture stream that captures another source to `<sink>.monitor`. It tries
+    /// every stream and returns the first error.
+    fn move_to(&mut self, sink: &str) -> Result<bool, CaptureError> {
         let json = self
             .output(&["-f", "json", "list", "source-outputs"])
             .ok_or_else(|| CaptureError("pactl did not list the source outputs.".to_owned()))?;
-        let indexes = capture_indexes(&json).map_err(|error| CaptureError(error.to_string()))?;
+        let streams = capture_streams(&json).map_err(|error| CaptureError(error.to_string()))?;
+        if streams.is_empty() {
+            return Ok(false);
+        }
+        let json = self
+            .output(&["-f", "json", "list", "short", "sources"])
+            .ok_or_else(|| CaptureError("pactl did not list the sources.".to_owned()))?;
         let monitor = format!("{sink}.monitor");
+        let target =
+            source_index(&json, &monitor).map_err(|error| CaptureError(error.to_string()))?;
+        let mut moved = false;
         let mut first_error = None;
-        for index in indexes {
-            if let Err(error) = self.move_one(index, &monitor) {
-                first_error.get_or_insert(error);
+        for stream in streams {
+            if target.is_some() && stream.source == target {
+                continue;
+            }
+            match self.move_one(stream.index, &monitor) {
+                Ok(()) => moved = true,
+                Err(error) => {
+                    first_error.get_or_insert(error);
+                }
             }
         }
-        first_error.map_or(Ok(()), Err)
+        first_error.map_or(Ok(moved), Err)
     }
 }

@@ -82,11 +82,13 @@ fn missing_pactl_reports_nothing() {
     assert_eq!(capture.default_sink(), None);
 }
 
-/// Copies `pactl-move` and a source output list into `dir`. Returns the script path.
+/// Copies `pactl-move`, a source output list and the source list into `dir`. Returns the
+/// script path.
 fn move_rig(dir: &Path, source_outputs: &str) -> PathBuf {
     let pactl = dir.join("pactl");
     fs::copy(fixture("pactl/pactl-move"), &pactl).unwrap();
     fs::copy(fixture(source_outputs), dir.join("source-outputs.json")).unwrap();
+    fs::copy(fixture("sources-short.json"), dir.join("sources.json")).unwrap();
     pactl
 }
 
@@ -99,14 +101,30 @@ fn moves_the_hub_capture_to_the_sink_monitor() {
     let dir = tempfile::tempdir().unwrap();
     let mut capture =
         PactlCapture::new(move_rig(dir.path(), "source-outputs-capture-present.json"));
-    capture
-        .move_to("alsa_output.pci-0000_04_00.1.pro-output-3")
-        .unwrap();
+    assert!(
+        capture
+            .move_to("alsa_output.pci-0000_04_00.1.pro-output-3")
+            .unwrap()
+    );
     // Index 104 is the Hub. Index 81 is Firefox and stays.
     assert_eq!(
         moves(dir.path()),
         "move-source-output 104 alsa_output.pci-0000_04_00.1.pro-output-3.monitor\n"
     );
+}
+
+#[test]
+fn moves_nothing_when_the_hub_captures_the_sink() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut capture =
+        PactlCapture::new(move_rig(dir.path(), "source-outputs-capture-present.json"));
+    // The Hub captures source 62, the monitor of this sink.
+    assert!(
+        !capture
+            .move_to("alsa_output.pci-0000_04_00.1.pro-output-8")
+            .unwrap()
+    );
+    assert_eq!(moves(dir.path()), "");
 }
 
 #[rstest]
@@ -116,7 +134,7 @@ fn moves_the_hub_capture_to_the_sink_monitor() {
 fn moves_nothing_without_the_hub_capture(#[case] source_outputs: &str) {
     let dir = tempfile::tempdir().unwrap();
     let mut capture = PactlCapture::new(move_rig(dir.path(), source_outputs));
-    capture.move_to("speakers").unwrap();
+    assert!(!capture.move_to("speakers").unwrap());
     assert_eq!(moves(dir.path()), "");
 }
 

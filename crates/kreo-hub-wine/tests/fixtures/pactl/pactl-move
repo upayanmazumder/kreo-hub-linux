@@ -1,9 +1,11 @@
 #!/bin/sh
 # Replaces pactl in the capture move tests. The test copies it into a temporary directory
-# with source-outputs.json. It logs each move to moves.log. Moves to missing.monitor fail.
+# with source-outputs.json and sources.json. It logs each move to moves.log. Moves to
+# missing.monitor fail.
 dir="$(dirname "$0")"
 case "$*" in
     "-f json list source-outputs") cat "$dir/source-outputs.json" ;;
+    "-f json list short sources") cat "$dir/sources.json" ;;
     "move-source-output "*" missing.monitor")
         echo "Failure: No such entity" >&2
         exit 1

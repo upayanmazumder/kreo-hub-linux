@@ -5,7 +5,7 @@ This spec ports the Sonder bash supervisor exactly. The `Controller` in `kreo-hu
 ## Traits
 
 - `Hub`: one method per helper command in [helper.md](helper.md). `HelperHub` in `kreo-hub-wine` implements it.
-- `Capture`: `present() -> bool`, `client() -> bool`, `default_sink() -> Option<String>` and `move_to(sink: &str) -> Result<()>`. `PactlCapture` in `kreo-hub-wine` implements it.
+- `Capture`: `present() -> bool`, `client() -> bool`, `default_sink() -> Option<String>` and `move_to(sink: &str) -> Result<bool>`. `PactlCapture` in `kreo-hub-wine` implements it.
 - `Clock`: `now() -> Instant` and `sleep(Duration)`. The fake clock advances on `sleep` and never blocks.
 
 ## Observation
@@ -23,7 +23,7 @@ Capture is present when `pactl -f json list source-outputs` has an entry with `a
 The client is present when `pactl -f json list clients` has an entry with `application.name == "OemDrv.exe"`.
 Use a 2 s timeout for each `pactl` call. A failed call gives false.
 
-`move_to(sink)` runs `pactl move-source-output <index> <sink>.monitor` for each source output with `application.name == "OemDrv.exe"` and `stream.capture.sink == "true"`. It tries every stream and returns the first error. A failed list call fails the move.
+`move_to(sink)` runs `pactl move-source-output <index> <sink>.monitor` for each source output with `application.name == "OemDrv.exe"` and `stream.capture.sink == "true"`. It skips a stream whose `source` is already the index of `<sink>.monitor` in `pactl -f json list short sources`. It tries every other stream and returns the first error. A failed list call fails the move. It returns true when it moved a stream.
 
 The client tells the two causes of lost capture apart. Both were measured on Sonder:
 
@@ -88,7 +88,7 @@ A helper failure stops the apply. Its stderr text is the error message.
    - Not connected: set `State=waiting-for-device`. Run helper `wait-device` in its own thread. The thread posts `DeviceConnected` on the command channel, so commands that arrive meanwhile still run. Exit 1 from `wait-device` means that the Hub closed. Wait up to 10 s for the Hub to exit, then restart it as in step 6. If it does not exit, kill it and exit 1. On `DeviceConnected`: apply the saved mode, take a baseline, set connected = true and misses = 0, and set `State=ready`.
    - A message from a `wait-device` thread of an earlier Hub changes nothing.
    - Connected: tick every 3 s. Observe and follow.
-     - If capture is present and the default sink differs from the previous non-empty sink, run `move_to(<new sink>)`. This is the same event that updates `sink_changed_at`. On success, log `Kreo KB Hub playback capture moved to <sink>.` On a failure, log the error and continue.
+     - If capture is present and the default sink is known, run `move_to(<default sink>)` on every tick. When it moved a stream, log `Kreo KB Hub playback capture moved to <sink>.` On a failure, log the error and continue. The next tick tries again. The same error in a row logs once.
      - If mode == Music and capture is absent: if `status` prints `disconnected`, set connected = false. Else increment misses.
      - At 3 misses, set misses = 0, log `Kreo KB Hub lost playback capture. Starting it again.` and run `apply(Music)` once. Its toggle steps start capture again. The apply takes a baseline.
      - Only when that apply fails, log the error and `Kreo KB Hub lost playback capture. Restarting the Hub.`, then exit 1. systemd then restarts the service.
@@ -101,6 +101,7 @@ A helper failure stops the apply. Its stderr text is the error message.
 
 The Hub asks Wine to pin its capture stream to one sink. `pw-dump` shows `target.object` set to that sink on the `OemDrv.exe` stream, so WirePlumber never moves the stream to a new default sink.
 The PipeWire rule in [install-layout.md](install-layout.md) removes the don't-move flag, so a move is allowed. The daemon performs the move in its tick. Both steps were measured on Sonder.
+Each tick checks the source of the stream, not only the name of the default sink. On Sonder, a stream captured the speakers again after a logged move to Bluetooth earbuds. The default sink did not change, so a check of its name alone missed it.
 
 ## Commands
 
@@ -117,7 +118,7 @@ A failed apply saves nothing and returns the error.
 - `Controller` tests use `FakeHub`, `FakeCapture` and `FakeClock`. Waits advance the fake clock and never sleep.
 - One test each for: every follow rule, the Lighting apply path, the Music apply path, the capture recovery after a PipeWire restart, the 3-miss restart after a failed recovery, the disconnect path and the Hub restart after a close.
 - Rule 2 rows with and without the Hub client.
-- One test for the capture move after a default sink change, and one each for no capture, a missing sink and a failed move.
-- A `PactlCapture` test with a fake `pactl` script checks the `move-source-output` arguments.
+- One test for the capture move after a default sink change, and one each for a stream that returns to the old sink, a sink change that a baseline sees first, no capture, a missing sink and a failed move.
+- `PactlCapture` tests with a fake `pactl` script check the `move-source-output` arguments and that a stream on the correct source does not move.
 - `pactl` client JSON fixtures in `crates/kreo-hub-wine/tests/fixtures/`.
 - The Music apply test checks that no `preset audio` runs.

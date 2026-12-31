@@ -119,8 +119,8 @@ pub trait Capture {
     fn client(&mut self) -> bool;
     /// The name of the default sink, or None when `pactl` fails.
     fn default_sink(&mut self) -> Option<String>;
-    /// Moves the Hub capture to the monitor of `sink`.
-    fn move_to(&mut self, sink: &str) -> Result<(), CaptureError>;
+    /// Moves the Hub capture to the monitor of `sink`. Returns false when it is already there.
+    fn move_to(&mut self, sink: &str) -> Result<bool, CaptureError>;
 }
 
 /// A failed capture move. The text says what failed.

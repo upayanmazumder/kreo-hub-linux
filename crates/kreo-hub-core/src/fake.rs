@@ -45,7 +45,9 @@ pub(crate) struct World {
     pub(crate) sink: Option<String>,
     /// The number of `toggle-audio` calls that change nothing before toggles work.
     pub(crate) dead_toggles: u32,
-    /// Every sink that `Capture::move_to` got, in order.
+    /// The sink that the Hub captures.
+    pub(crate) captured_sink: String,
+    /// Every sink that `Capture::move_to` tried to move the capture to, in order.
     pub(crate) moves: Vec<String>,
     /// The error that `Capture::move_to` returns, if any.
     pub(crate) move_error: Option<CaptureError>,
@@ -65,6 +67,7 @@ impl Default for World {
             client: true,
             sink: Some("speakers".to_owned()),
             dead_toggles: 0,
+            captured_sink: "speakers".to_owned(),
             moves: Vec::new(),
             move_error: None,
         }
@@ -161,10 +164,17 @@ impl Capture for FakeCapture {
         self.0.borrow().sink.clone()
     }
 
-    fn move_to(&mut self, sink: &str) -> Result<(), CaptureError> {
+    fn move_to(&mut self, sink: &str) -> Result<bool, CaptureError> {
         let mut world = self.0.borrow_mut();
+        if world.captured_sink == sink {
+            return Ok(false);
+        }
         world.moves.push(sink.to_owned());
-        world.move_error.clone().map_or(Ok(()), Err)
+        if let Some(error) = &world.move_error {
+            return Err(error.clone());
+        }
+        world.captured_sink = sink.to_owned();
+        Ok(true)
     }
 }
 
