@@ -5,7 +5,7 @@ use std::fmt;
 use std::time::Duration;
 
 use crate::follow::{Observation, follow};
-use crate::hub::{Capture, Clock, Hub, HubError, HubStatus, Section};
+use crate::hub::{Capture, CaptureError, Clock, Hub, HubError, HubStatus, Section};
 use crate::preset::LightingPreset;
 use crate::settings::{Gain, Mode, Settings, Smoothness};
 
@@ -24,7 +24,7 @@ const RESPAWN_WAIT: Duration = Duration::from_secs(1);
 const RECOVER_CAPTURE: &str = "Kreo KB Hub lost playback capture. Starting it again.";
 /// The log line when the Hub loses playback capture and the Music apply fails.
 const LOST_CAPTURE: &str = "Kreo KB Hub lost playback capture. Restarting the Hub.";
-/// The start of the log line when the Hub capture moves to the new default sink.
+/// The start of the log line when the Hub capture moves to the default sink.
 const MOVED_CAPTURE: &str = "Kreo KB Hub playback capture moved to";
 /// The log line when the Hub exits and the daemon did not ask for it.
 const HUB_CLOSED: &str = "Kreo KB Hub closed. Restarting it.";
@@ -101,6 +101,8 @@ pub struct Controller<H, C, K> {
     prev: Option<Observation>,
     connected: bool,
     misses: u8,
+    /// The error of the last capture move. The same error logs once.
+    move_error: Option<CaptureError>,
 }
 
 impl<H: Hub, C: Capture, K: Clock> Controller<H, C, K> {
@@ -115,6 +117,7 @@ impl<H: Hub, C: Capture, K: Clock> Controller<H, C, K> {
             prev: None,
             connected: false,
             misses: 0,
+            move_error: None,
         }
     }
 
@@ -186,8 +189,8 @@ impl<H: Hub, C: Capture, K: Clock> Controller<H, C, K> {
         let mut events = Vec::new();
         let capture = self.capture.present();
         if let Some(cur) = self.observe(capture) {
-            if capture {
-                self.follow_sink(&cur);
+            if capture && let Some(sink) = cur.sink.as_deref() {
+                self.follow_sink(sink);
             }
             if let Some(next) = follow(self.prev.as_ref(), &cur, &self.settings, self.clock.now()) {
                 tracing::info!("Kreo settings followed the Hub: {}.", next.mode);
@@ -215,23 +218,25 @@ impl<H: Hub, C: Capture, K: Clock> Controller<H, C, K> {
         events
     }
 
-    /// Moves the Hub capture to the new default sink after the default sink changed.
+    /// Moves the Hub capture to the default sink when it captures another sink.
     ///
-    /// The Hub pins its capture stream to one sink, so WirePlumber does not move it. A failed
-    /// move only logs.
-    fn follow_sink(&mut self, cur: &Observation) {
-        let Some(prev) = &self.prev else {
-            return;
-        };
-        let Some(sink) = cur.sink.as_deref() else {
-            return;
-        };
-        if prev.sink.as_deref() == Some(sink) {
-            return;
-        }
+    /// The Hub pins its capture stream to one sink, so WirePlumber does not move it. Each tick
+    /// checks the stream, because PipeWire can move it back after a successful move. A failed
+    /// move only logs, and the next tick tries again.
+    fn follow_sink(&mut self, sink: &str) {
         match self.capture.move_to(sink) {
-            Ok(()) => tracing::info!("{MOVED_CAPTURE} {sink}."),
-            Err(error) => tracing::warn!("{error}"),
+            Ok(moved) => {
+                if moved {
+                    tracing::info!("{MOVED_CAPTURE} {sink}.");
+                }
+                self.move_error = None;
+            }
+            Err(error) => {
+                if self.move_error.as_ref() != Some(&error) {
+                    tracing::warn!("{error}");
+                }
+                self.move_error = Some(error);
+            }
         }
     }
 

@@ -185,6 +185,33 @@ fn sink_change_with_capture_moves_capture_once() {
 }
 
 #[test]
+fn capture_that_returns_to_the_old_sink_moves_again() {
+    let mut rig = Rig::connected(saved(Mode::Music, 0, 1), |world| {
+        hub_read(world, 0, 1);
+        world.capture = true;
+    });
+    rig.world().sink = Some("headphones".to_owned());
+    assert_eq!(rig.tick(), []);
+    // PipeWire moves the stream back. The default sink stays.
+    rig.world().captured_sink = "speakers".to_owned();
+    assert_eq!(rig.tick(), []);
+    assert_eq!(rig.world().captured_sink, "headphones");
+    assert_eq!(rig.world().moves, ["headphones", "headphones"]);
+}
+
+#[test]
+fn sink_change_that_a_baseline_sees_first_moves_capture() {
+    let mut rig = Rig::connected(saved(Mode::Music, 0, 1), |world| {
+        hub_read(world, 0, 1);
+        world.capture = true;
+    });
+    rig.world().sink = Some("headphones".to_owned());
+    rig.controller.command(Command::ShowHub).unwrap();
+    assert_eq!(rig.tick(), []);
+    assert_eq!(rig.world().captured_sink, "headphones");
+}
+
+#[test]
 fn sink_change_without_capture_moves_nothing() {
     let mut rig = Rig::connected(saved(Mode::Lighting, 0, 1), |world| {
         hub_read(world, 0, 1);
@@ -208,7 +235,7 @@ fn missing_sink_moves_nothing() {
 }
 
 #[test]
-fn failed_move_only_logs() {
+fn failed_move_tries_again_on_the_next_tick() {
     let mut rig = Rig::connected(saved(Mode::Music, 0, 1), |world| {
         hub_read(world, 0, 1);
         world.capture = true;
@@ -216,8 +243,10 @@ fn failed_move_only_logs() {
     });
     rig.world().sink = Some("headphones".to_owned());
     assert_eq!(rig.tick(), []);
+    rig.world().move_error = None;
     assert_eq!(rig.tick(), []);
-    assert_eq!(rig.world().moves, ["headphones"]);
+    assert_eq!(rig.world().moves, ["headphones", "headphones"]);
+    assert_eq!(rig.world().captured_sink, "headphones");
     assert_eq!(rig.controller.settings(), &saved(Mode::Music, 0, 1));
     assert_eq!(rig.actions(), []);
 }

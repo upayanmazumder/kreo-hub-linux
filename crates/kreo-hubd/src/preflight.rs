@@ -124,8 +124,8 @@ mod tests {
             self.0.clone()
         }
 
-        fn move_to(&mut self, _sink: &str) -> Result<(), CaptureError> {
-            Ok(())
+        fn move_to(&mut self, _sink: &str) -> Result<bool, CaptureError> {
+            Ok(false)
         }
     }
 
