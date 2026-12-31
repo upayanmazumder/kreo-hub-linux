@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.2](https://github.com/upayanmazumder/kreo-hub-linux/compare/v0.1.1...v0.1.2) (2026-12-31)
+
+
+### Bug Fixes
+
+* **core:** kept music capture on the default output ([#44](https://github.com/upayanmazumder/kreo-hub-linux/issues/44)) ([061a7a2](https://github.com/upayanmazumder/kreo-hub-linux/commit/061a7a206f43cc16620d487af2f0d273921552c7)), refs [#43](https://github.com/upayanmazumder/kreo-hub-linux/issues/43)
+
 ## [0.1.1](https://github.com/upayanmazumder/kreo-hub-linux/compare/v0.1.0...v0.1.1) (2026-12-30)
 
 
